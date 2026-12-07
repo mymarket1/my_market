@@ -30,7 +30,7 @@ button{
 button:disabled{opacity:.6;cursor:not-allowed}
 button.secondary{background:#314866;color:white}
 button.delete{background:#a93636;color:white}
-.product{
+.product,.order-card{
  background:#203653;padding:13px;
  border-radius:10px;margin:10px 0
 }
@@ -38,7 +38,26 @@ button.delete{background:#a93636;color:white}
  width:75px;height:75px;object-fit:cover;
  border-radius:8px
 }
-.product p{margin:4px 0;font-size:14px}
+.product p,.order-card p{margin:4px 0;font-size:14px}
+.order-header{
+ display:flex;justify-content:space-between;align-items:center;
+ gap:10px;flex-wrap:wrap;margin-bottom:8px;
+ padding-bottom:8px;border-bottom:1px solid #355075
+}
+.status-badge{
+ display:inline-block;padding:4px 10px;border-radius:999px;
+ font-size:12px;font-weight:bold;background:#d9ad50;color:#101d35
+}
+.order-items{
+ background:#172944;padding:10px;border-radius:8px;margin:8px 0
+}
+.order-items ul{margin:6px 0 0;padding-right:18px;font-size:13px;color:#e6eef8}
+.order-items li{margin:4px 0}
+.order-controls{
+ display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px
+}
+.order-controls select{flex:1;min-width:160px;margin:0}
+.order-controls button{width:auto;margin:0;padding:11px 16px}
 .preview-wrap{
  margin:8px 0;
  display:none;
@@ -79,6 +98,18 @@ button.delete{background:#a93636;color:white}
 <p id="message"></p>
 
 <div id="dashboard">
+
+<div class="card">
+<h3>الطلبات</h3>
+<select id="filterOrderStatus" aria-label="تصفية الطلبات حسب الحالة">
+ <option value="الكل">كل الطلبات</option>
+ <option value="جديد">جديد</option>
+ <option value="قيد التجهيز">قيد التجهيز</option>
+ <option value="تم التوصيل">تم التوصيل</option>
+ <option value="ملغي">ملغي</option>
+</select>
+<div id="ordersList">جاري تحميل الطلبات...</div>
+</div>
 
 <div class="card">
 <h3 id="formTitle">إضافة منتج جديد</h3>
@@ -172,6 +203,8 @@ const ALLOWED_CATEGORIES = [
  'متنوع'
 ];
 
+const ORDER_STATUSES = ['جديد', 'قيد التجهيز', 'تم التوصيل', 'ملغي'];
+
 const supabase = createClient(
 SUPABASE_URL,
 SUPABASE_KEY
@@ -183,6 +216,7 @@ let editingId = null;
 let existingImageUrl = null;
 let previewObjectUrl = null;
 let allProducts = [];
+let allOrders = [];
 
 function message(text){
  $('message').textContent = text;
@@ -196,6 +230,19 @@ function escapeHTML(value){
  '"':'&quot;',
  "'":'&#39;'
 })[char]);
+}
+
+function formatDateTime(isoString){
+ if (!isoString) return 'غير محدد';
+ const d = new Date(isoString);
+ if (Number.isNaN(d.getTime())) return String(isoString);
+ return d.toLocaleString('ar-EG');
+}
+
+function formatAmount(amount){
+ const val = Number(amount);
+ if (!val) return 'السعر عند الطلب';
+ return val.toLocaleString('ar-EG') + ' ج.م';
 }
 
 function clearPreview(){
@@ -317,7 +364,7 @@ async function checkAdmin(){
 
  $('loginBox').style.display='none';
  $('dashboard').style.display='block';
- await loadProducts();
+ await Promise.all([loadOrders(), loadProducts()]);
  return true;
 }
 
@@ -337,6 +384,144 @@ $('loginBtn').addEventListener('click',async()=>{
  message('تم تسجيل الدخول');
  await checkAdmin();
 });
+
+/* إدارة الطلبات (orders) */
+function renderOrderItemsHTML(items){
+ const list = Array.isArray(items)
+  ? items
+  : (typeof items === 'string' ? (() => { try { return JSON.parse(items); } catch { return []; } })() : []);
+
+ if (!list.length) {
+  return '<span style="color:#b9c6d8;font-size:13px">لا توجد تفاصيل للمنتجات</span>';
+ }
+
+ return `<ul>${list.map(item => {
+  const name = escapeHTML(item?.name || 'منتج');
+  const qty = Number(item?.quantity) || 1;
+  const sub = Number(item?.subtotal ?? (Number(item?.price) || 0) * qty);
+  const priceText = sub > 0 ? formatAmount(sub) : 'السعر عند الطلب';
+  return `<li>${name} × ${qty} — <strong>${escapeHTML(priceText)}</strong></li>`;
+ }).join('')}</ul>`;
+}
+
+function renderOrdersList(){
+ const selectedStatus = $('filterOrderStatus').value;
+ const list = selectedStatus === 'الكل'
+  ? allOrders
+  : allOrders.filter(o => o.status === selectedStatus);
+
+ if (!list.length) {
+  $('ordersList').textContent = 'لا توجد طلبات مطابقة للحالة المختارة';
+  return;
+ }
+
+ $('ordersList').innerHTML = list.map(o => {
+  const currentStatus = ORDER_STATUSES.includes(o.status) ? o.status : (o.status || 'جديد');
+  const optionsHTML = ORDER_STATUSES.map(st =>
+   `<option value="${escapeHTML(st)}" ${st === currentStatus ? 'selected' : ''}>${escapeHTML(st)}</option>`
+  ).join('');
+
+  return `
+   <div class="order-card">
+    <div class="order-header">
+     <div>
+      <strong>العميل: ${escapeHTML(o.customer_name)}</strong>
+      <div style="font-size:12px;color:#b9c6d8;margin-top:3px">${escapeHTML(formatDateTime(o.created_at))}</div>
+     </div>
+     <span class="status-badge">${escapeHTML(currentStatus)}</span>
+    </div>
+
+    <p><strong>الهاتف:</strong> ${escapeHTML(o.customer_phone)}</p>
+    <p><strong>العنوان:</strong> ${escapeHTML(o.customer_address)}</p>
+    ${o.notes ? `<p><strong>ملاحظات:</strong> ${escapeHTML(o.notes)}</p>` : ''}
+    <p><strong>الإجمالي:</strong> ${escapeHTML(formatAmount(o.total_amount))}</p>
+
+    <div class="order-items">
+     <strong style="font-size:13px;color:#e5bd65">المنتجات المطلوبة:</strong>
+     ${renderOrderItemsHTML(o.items)}
+    </div>
+
+    <div class="order-controls">
+     <select data-status-select="${escapeHTML(o.id)}" aria-label="تغيير حالة الطلب">
+      ${optionsHTML}
+     </select>
+     <button type="button" data-update-order="${escapeHTML(o.id)}">تحديث الحالة</button>
+     <button type="button" class="delete" data-delete-order="${escapeHTML(o.id)}">حذف الطلب</button>
+    </div>
+   </div>
+  `;
+ }).join('');
+
+ document.querySelectorAll('[data-update-order]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+   const orderId = btn.dataset.updateOrder;
+   const selectEl = document.querySelector(`[data-status-select="${CSS.escape(orderId)}"]`);
+   const newStatus = selectEl ? selectEl.value : 'جديد';
+
+   btn.disabled = true;
+   message('جاري تحديث حالة الطلب...');
+
+   const { error } = await supabase
+    .from('orders')
+    .update({ status: newStatus })
+    .eq('id', orderId);
+
+   btn.disabled = false;
+
+   if (error) {
+    message('تعذر تحديث حالة الطلب: ' + error.message);
+    return;
+   }
+
+   message('تم تحديث حالة الطلب إلى: ' + newStatus);
+   await loadOrders();
+  });
+ });
+
+ document.querySelectorAll('[data-delete-order]').forEach(btn => {
+  btn.addEventListener('click', async () => {
+   if (!confirm('هل تريد حذف هذا الطلب نهائيًا؟')) return;
+
+   const orderId = btn.dataset.deleteOrder;
+   btn.disabled = true;
+   message('جاري حذف الطلب...');
+
+   const { error } = await supabase
+    .from('orders')
+    .delete()
+    .eq('id', orderId);
+
+   btn.disabled = false;
+
+   if (error) {
+    message('تعذر حذف الطلب: ' + error.message);
+    return;
+   }
+
+   message('تم حذف الطلب بنجاح');
+   await loadOrders();
+  });
+ });
+}
+
+$('filterOrderStatus').addEventListener('change', renderOrdersList);
+
+async function loadOrders(){
+ $('ordersList').textContent = 'جاري تحميل الطلبات...';
+
+ const { data, error } = await supabase
+  .from('orders')
+  .select('*')
+  .order('created_at', { ascending: false });
+
+ if (error) {
+  $('ordersList').textContent = 'حدث خطأ في تحميل الطلبات: ' + error.message;
+  return;
+ }
+
+ allOrders = data || [];
+ renderOrdersList();
+}
 
 async function uploadSelectedImage(file){
  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
