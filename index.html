@@ -1321,7 +1321,11 @@ function closeCheckout() {
   document.getElementById("checkoutOverlay").style.display = "none";
 }
 
-function submitOrder() {
+let isSubmittingOrder = false;
+
+async function submitOrder() {
+  if (isSubmittingOrder) return;
+
   const name = document.getElementById("custName").value.trim();
   const phone = document.getElementById("custPhone").value.trim();
   const address = document.getElementById("custAddress").value.trim();
@@ -1332,9 +1336,9 @@ function submitOrder() {
     return;
   }
 
-  const items = Object.values(cart);
+  const cartEntries = Object.values(cart);
 
-  if (items.length === 0) {
+  if (cartEntries.length === 0) {
     showToast("السلة فارغة.");
     return;
   }
@@ -1342,21 +1346,57 @@ function submitOrder() {
   let total = 0;
   let hasUnknownPrice = false;
 
+  const orderItems = cartEntries.map(item => {
+    const p = item.product;
+    const price = Number(p.price) || 0;
+    const qty = Number(item.quantity) || 1;
+
+    total += price * qty;
+    if (price <= 0) hasUnknownPrice = true;
+
+    return {
+      id: p.id,
+      name: p.name,
+      price: price,
+      quantity: qty,
+      subtotal: price * qty
+    };
+  });
+
+  isSubmittingOrder = true;
+  showToast("جاري تسجيل الطلب...");
+
+  const { error: dbError } = await db
+    .from("orders")
+    .insert([
+      {
+        customer_name: name,
+        customer_phone: phone,
+        customer_address: address,
+        notes: notes || null,
+        items: orderItems,
+        total_amount: total,
+        status: "جديد"
+      }
+    ]);
+
+  isSubmittingOrder = false;
+
+  if (dbError) {
+    console.error("Order insert error:", dbError);
+    showToast("تعذر حفظ الطلب في قاعدة البيانات. حاول مرة أخرى.");
+    return;
+  }
+
   let message = "طلب جديد من MY MARKET 🛍️\n\n";
   message += "الاسم: " + name + "\n";
   message += "الهاتف: " + phone + "\n";
   message += "العنوان: " + address + "\n\n";
   message += "المنتجات:\n";
 
-  items.forEach(item => {
-    const p = item.product;
-    const price = Number(p.price) || 0;
-
-    total += price * item.quantity;
-    if (price <= 0) hasUnknownPrice = true;
-
-    message += "- " + p.name + " × " + item.quantity;
-    message += " | " + (price > 0 ? formatPrice(price * item.quantity) : "السعر عند الطلب");
+  orderItems.forEach(item => {
+    message += "- " + item.name + " × " + item.quantity;
+    message += " | " + (item.price > 0 ? formatPrice(item.subtotal) : "السعر عند الطلب");
     message += "\n";
   });
 
@@ -1370,6 +1410,12 @@ function submitOrder() {
   }
 
   message += "\n\nيرجى تأكيد الطلب والتوافر قبل إتمامه.";
+
+  cart = {};
+  renderCart();
+  document.getElementById("custNotes").value = "";
+  closeCheckout();
+  showToast("تم تسجيل طلبك بنجاح ✅");
 
   const url = "https://wa.me/" + STORE_WHATSAPP + "?text=" + encodeURIComponent(message);
   window.open(url, "_blank", "noopener,noreferrer");
