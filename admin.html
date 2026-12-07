@@ -205,6 +205,9 @@ const ALLOWED_CATEGORIES = [
 
 const ORDER_STATUSES = ['جديد', 'قيد التجهيز', 'تم التوصيل', 'ملغي'];
 
+// الحالات التي يُعتبر فيها الطلب مؤكدًا ومخصومًا من المخزون
+const CONFIRMED_STATUSES = ['قيد التجهيز', 'تم التوصيل'];
+
 const supabase = createClient(
 SUPABASE_URL,
 SUPABASE_KEY
@@ -385,6 +388,36 @@ $('loginBtn').addEventListener('click',async()=>{
  await checkAdmin();
 });
 
+/* ضبط المخزون تلقائيًا عند تأكيد أو إلغاء الطلب */
+async function adjustStockForOrder(items, direction) {
+ // direction: -1 للخصم عند التأكيد، +1 للإرجاع عند الإلغاء
+ const list = Array.isArray(items)
+  ? items
+  : (typeof items === 'string' ? (() => { try { return JSON.parse(items); } catch { return []; } })() : []);
+
+ for (const item of list) {
+  const productId = item?.id;
+  const qty = Number(item?.quantity) || 0;
+  if (!productId || qty <= 0) continue;
+
+  const { data: prod, error: fetchErr } = await supabase
+   .from('products')
+   .select('stock')
+   .eq('id', productId)
+   .maybeSingle();
+
+  if (fetchErr || !prod) continue;
+
+  const currentStock = Number(prod.stock) || 0;
+  const newStock = Math.max(0, currentStock + (direction * qty));
+
+  await supabase
+   .from('products')
+   .update({ stock: newStock })
+   .eq('id', productId);
+ }
+}
+
 /* إدارة الطلبات (orders) */
 function renderOrderItemsHTML(items){
  const list = Array.isArray(items)
@@ -455,26 +488,47 @@ function renderOrdersList(){
  document.querySelectorAll('[data-update-order]').forEach(btn => {
   btn.addEventListener('click', async () => {
    const orderId = btn.dataset.updateOrder;
+   const orderObj = allOrders.find(x => String(x.id) === String(orderId));
+   if (!orderObj) return;
+
    const selectEl = document.querySelector(`[data-status-select="${CSS.escape(orderId)}"]`);
    const newStatus = selectEl ? selectEl.value : 'جديد';
+   const oldStatus = orderObj.status || 'جديد';
+
+   if (newStatus === oldStatus) {
+    message('حالة الطلب لم تتغير');
+    return;
+   }
 
    btn.disabled = true;
-   message('جاري تحديث حالة الطلب...');
+   message('جاري تحديث حالة الطلب والمخزون...');
 
    const { error } = await supabase
     .from('orders')
     .update({ status: newStatus })
     .eq('id', orderId);
 
-   btn.disabled = false;
-
    if (error) {
+    btn.disabled = false;
     message('تعذر تحديث حالة الطلب: ' + error.message);
     return;
    }
 
-   message('تم تحديث حالة الطلب إلى: ' + newStatus);
-   await loadOrders();
+   const wasConfirmed = CONFIRMED_STATUSES.includes(oldStatus);
+   const isNowConfirmed = CONFIRMED_STATUSES.includes(newStatus);
+
+   let stockNote = '';
+   if (!wasConfirmed && isNowConfirmed) {
+    await adjustStockForOrder(orderObj.items, -1);
+    stockNote = ' (تم خصم الكمية من المخزون)';
+   } else if (wasConfirmed && !isNowConfirmed) {
+    await adjustStockForOrder(orderObj.items, 1);
+    stockNote = ' (تم إرجاع الكمية للمخزون)';
+   }
+
+   btn.disabled = false;
+   message('تم تحديث حالة الطلب إلى: ' + newStatus + stockNote);
+   await Promise.all([loadOrders(), loadProducts()]);
   });
  });
 
