@@ -22,6 +22,7 @@ input,textarea,select,button{
  border:0;border-radius:8px;font-size:15px
 }
 input,textarea,select{background:#f4f4f4;color:#222}
+select:disabled{opacity:.65;background:#dfe5ee;cursor:not-allowed}
 textarea{min-height:75px}
 button{
  background:#d9ad50;color:#101d35;
@@ -39,6 +40,10 @@ button.delete{background:#a93636;color:white}
  border-radius:8px
 }
 .product p,.order-card p{margin:4px 0;font-size:14px}
+.filter-row{
+ display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px
+}
+.filter-row select{flex:1;min-width:160px;margin:0}
 .order-header{
  display:flex;justify-content:space-between;align-items:center;
  gap:10px;flex-wrap:wrap;margin-bottom:8px;
@@ -132,6 +137,12 @@ button.delete{background:#a93636;color:white}
  <option value="متنوع">متنوع</option>
 </select>
 
+<div id="subcategoryWrap" style="display:none">
+ <select id="subcategory" aria-label="اختر القسم الفرعي">
+  <option value="">اختر القسم الفرعي (اختياري)</option>
+ </select>
+</div>
+
 <input id="stock" type="number" min="0" step="1" placeholder="الكمية المتاحة">
 
 <label style="display:block;margin-top:10px;font-size:14px;color:#e5bd65">صورة المنتج من الجهاز</label>
@@ -157,19 +168,25 @@ button.delete{background:#a93636;color:white}
 
 <div class="card">
 <h3>المنتجات</h3>
-<select id="filterCategory" aria-label="تصفية المنتجات حسب القسم">
- <option value="الكل">كل الأقسام</option>
- <option value="ملابس وإكسسوارات">ملابس وإكسسوارات</option>
- <option value="شنط">شنط</option>
- <option value="أحذية">أحذية</option>
- <option value="إلكترونيات">إلكترونيات</option>
- <option value="المنزل والمطبخ">المنزل والمطبخ</option>
- <option value="العناية الشخصية">العناية الشخصية</option>
- <option value="هدايا">هدايا</option>
- <option value="ألعاب">ألعاب</option>
- <option value="كتب">كتب</option>
- <option value="متنوع">متنوع</option>
-</select>
+<div class="filter-row">
+ <select id="filterCategory" aria-label="تصفية المنتجات حسب القسم">
+  <option value="الكل">كل الأقسام</option>
+  <option value="ملابس وإكسسوارات">ملابس وإكسسوارات</option>
+  <option value="شنط">شنط</option>
+  <option value="أحذية">أحذية</option>
+  <option value="إلكترونيات">إلكترونيات</option>
+  <option value="المنزل والمطبخ">المنزل والمطبخ</option>
+  <option value="العناية الشخصية">العناية الشخصية</option>
+  <option value="هدايا">هدايا</option>
+  <option value="ألعاب">ألعاب</option>
+  <option value="كتب">كتب</option>
+  <option value="متنوع">متنوع</option>
+ </select>
+
+ <select id="filterSubcategory" aria-label="تصفية المنتجات حسب القسم الفرعي" style="display:none">
+  <option value="الكل">كل الأقسام الفرعية</option>
+ </select>
+</div>
 <div id="productsList">جاري التحميل...</div>
 </div>
 
@@ -203,6 +220,14 @@ const ALLOWED_CATEGORIES = [
  'متنوع'
 ];
 
+const SUBCATEGORIES_BY_CATEGORY = {
+ 'ملابس وإكسسوارات': ['ملابس رجالي', 'ملابس حريمي', 'ملابس أطفال', 'إكسسوارات'],
+ 'إلكترونيات': ['سماعات', 'ساعات', 'موبايلات', 'إلكترونيات أخرى'],
+ 'المنزل والمطبخ': ['أجهزة منزلية', 'مجات', 'أدوات المطبخ', 'تنظيم وديكور المنزل'],
+ 'شنط': ['شنط حريمي', 'شنط ظهر / كروس', 'محافظ وشنط صغيرة'],
+ 'العناية الشخصية': ['عناية بالبشرة والشعر', 'عطور ومعطرات', 'مستلزمات شخصية']
+};
+
 const ORDER_STATUSES = ['جديد', 'قيد التجهيز', 'تم التوصيل', 'ملغي'];
 
 // الحالات التي يُعتبر فيها الطلب مؤكدًا ومخصومًا من المخزون
@@ -233,6 +258,43 @@ function escapeHTML(value){
  '"':'&quot;',
  "'":'&#39;'
 })[char]);
+}
+
+function populateSubcategorySelect(categoryName, selectedSub = ''){
+ const subs = SUBCATEGORIES_BY_CATEGORY[categoryName] || [];
+ const wrap = $('subcategoryWrap');
+ const select = $('subcategory');
+
+ if (!subs.length) {
+  wrap.style.display = 'none';
+  select.innerHTML = '<option value="">اختر القسم الفرعي (اختياري)</option>';
+  select.value = '';
+  return;
+ }
+
+ wrap.style.display = 'block';
+ select.innerHTML = '<option value="">اختر القسم الفرعي (اختياري)</option>' +
+  subs.map(sub => `<option value="${escapeHTML(sub)}">${escapeHTML(sub)}</option>`).join('');
+
+ select.value = subs.includes(selectedSub) ? selectedSub : '';
+}
+
+function syncFilterSubcategorySelect(categoryFilter){
+ const subs = SUBCATEGORIES_BY_CATEGORY[categoryFilter] || [];
+ const filterSub = $('filterSubcategory');
+
+ if (!subs.length) {
+  filterSub.style.display = 'none';
+  filterSub.innerHTML = '<option value="الكل">كل الأقسام الفرعية</option>';
+  filterSub.value = 'الكل';
+  return;
+ }
+
+ filterSub.style.display = 'block';
+ const prevVal = filterSub.value;
+ filterSub.innerHTML = '<option value="الكل">كل الأقسام الفرعية</option>' +
+  subs.map(sub => `<option value="${escapeHTML(sub)}">${escapeHTML(sub)}</option>`).join('');
+ filterSub.value = subs.includes(prevVal) ? prevVal : 'الكل';
 }
 
 function formatDateTime(isoString){
@@ -267,6 +329,10 @@ function showPreview(src, note){
  $('previewNote').textContent = note || '';
  $('previewWrap').style.display = 'flex';
 }
+
+$('category').addEventListener('change', () => {
+ populateSubcategorySelect($('category').value.trim(), '');
+});
 
 $('imageFile').addEventListener('change', () => {
  const file = $('imageFile').files && $('imageFile').files[0];
@@ -637,12 +703,18 @@ async function uploadSelectedImage(file){
 
 function renderProductsList(){
  const selectedFilter = $('filterCategory').value;
- const list = selectedFilter === 'الكل'
-  ? allProducts
-  : allProducts.filter(p => p.category === selectedFilter);
+ const selectedSubFilter = $('filterSubcategory').value;
+
+ const list = allProducts.filter(p => {
+  if (selectedFilter !== 'الكل' && p.category !== selectedFilter) return false;
+  if (selectedSubFilter && selectedSubFilter !== 'الكل' && String(p.subcategory || '').trim() !== selectedSubFilter) {
+   return false;
+  }
+  return true;
+ });
 
  if(!list.length){
-  $('productsList').textContent='لا توجد منتجات في هذا القسم حتى الآن';
+  $('productsList').textContent='لا توجد منتجات مطابقة للتصفية الحالية';
   return;
  }
 
@@ -653,7 +725,7 @@ function renderProductsList(){
     <div>
      <strong>${escapeHTML(p.name)}</strong>
      <p>السعر: ${escapeHTML(p.price)} ج.م</p>
-     <p>القسم: ${escapeHTML(p.category)}</p>
+     <p>القسم: ${escapeHTML(p.category)}${p.subcategory ? ` — ${escapeHTML(p.subcategory)}` : ''}</p>
      <p>الكمية: ${escapeHTML(p.stock)}</p>
      <p>${p.is_active?'نشط':'غير نشط'}</p>
     </div>
@@ -670,13 +742,15 @@ function renderProductsList(){
    const p=allProducts.find(x=>String(x.id)===String(btn.dataset.edit));
    if(!p)return;
 
+   const validCat = ALLOWED_CATEGORIES.includes(p.category) ? p.category : 'متنوع';
    editingId=p.id;
    existingImageUrl=p.image_url||null;
    $('formTitle').textContent='تعديل منتج';
    $('productName').value=p.name;
    $('description').value=p.description||'';
    $('price').value=p.price;
-   $('category').value=ALLOWED_CATEGORIES.includes(p.category) ? p.category : 'متنوع';
+   $('category').value=validCat;
+   populateSubcategorySelect(validCat, p.subcategory || '');
    $('stock').value=p.stock;
    $('imageFile').value='';
    showPreview(existingImageUrl, existingImageUrl ? 'الصورة الحالية (اختر ملفًا جديدًا لتغييرها)' : '');
@@ -706,7 +780,12 @@ function renderProductsList(){
  });
 }
 
-$('filterCategory').addEventListener('change', renderProductsList);
+$('filterCategory').addEventListener('change', () => {
+ syncFilterSubcategorySelect($('filterCategory').value);
+ renderProductsList();
+});
+
+$('filterSubcategory').addEventListener('change', renderProductsList);
 
 async function loadProducts(){
  $('productsList').textContent='جاري تحميل المنتجات...';
@@ -722,12 +801,16 @@ async function loadProducts(){
  }
 
  allProducts = data || [];
+ syncFilterSubcategorySelect($('filterCategory').value);
  renderProductsList();
 }
 
 $('saveBtn').addEventListener('click',async()=>{
  const name=$('productName').value.trim();
  const category=$('category').value.trim();
+ const allowedSubs = SUBCATEGORIES_BY_CATEGORY[category] || [];
+ const rawSub = $('subcategory').value.trim();
+ const subcategory = allowedSubs.includes(rawSub) ? rawSub : null;
  const price=Number($('price').value);
  const stock=Number($('stock').value);
  const selectedFile=$('imageFile').files && $('imageFile').files[0];
@@ -756,6 +839,7 @@ $('saveBtn').addEventListener('click',async()=>{
    description:$('description').value.trim(),
    price,
    category,
+   subcategory,
    stock,
    image_url:finalImageUrl||null,
    is_active:$('active').checked
@@ -791,6 +875,7 @@ function resetForm(){
  $('description').value='';
  $('price').value='';
  $('category').value='';
+ populateSubcategorySelect('', '');
  $('stock').value='';
  $('imageFile').value='';
  clearPreview();
