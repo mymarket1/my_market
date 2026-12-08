@@ -472,6 +472,7 @@ function renderOrdersList(){
   const optionsHTML = ORDER_STATUSES.map(st =>
    `<option value="${escapeHTML(st)}" ${st === currentStatus ? 'selected' : ''}>${escapeHTML(st)}</option>`
   ).join('');
+  const altPhone = String(o.alt_phone ?? o.phone2 ?? '').trim();
 
   return `
    <div class="order-card">
@@ -484,6 +485,7 @@ function renderOrdersList(){
     </div>
 
     <p><strong>الهاتف:</strong> ${escapeHTML(o.customer_phone)}</p>
+    ${altPhone ? `<p><strong>هاتف بديل:</strong> ${escapeHTML(altPhone)}</p>` : ''}
     <p><strong>العنوان:</strong> ${escapeHTML(o.customer_address)}</p>
     ${o.notes ? `<p><strong>ملاحظات:</strong> ${escapeHTML(o.notes)}</p>` : ''}
     <p><strong>الإجمالي:</strong> ${escapeHTML(formatAmount(o.total_amount))}</p>
