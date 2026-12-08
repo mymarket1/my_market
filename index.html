@@ -374,7 +374,7 @@ font-weight:bold;
 color:var(--navy)
 }
 
-/* داخل القسم المختار */
+/* داخل القسم المختار والأقسام الفرعية */
 
 .top-bar{
 display:flex;
@@ -398,7 +398,7 @@ background:white;
 border:1px solid #e7eaf0;
 border-radius:16px;
 padding:14px 18px;
-margin-bottom:18px;
+margin-bottom:14px;
 display:flex;
 align-items:center;
 gap:12px;
@@ -413,6 +413,47 @@ font-size:30px
 margin:0;
 font-size:18px;
 color:var(--navy)
+}
+
+.subcat-bar{
+display:flex;
+flex-wrap:wrap;
+gap:8px;
+margin-bottom:18px
+}
+
+.subcat-btn{
+background:white;
+color:var(--navy);
+border:1px solid #dce1e8;
+padding:8px 14px;
+border-radius:999px;
+font-size:13px;
+font-weight:bold;
+cursor:pointer;
+transition:all .15s ease
+}
+
+.subcat-btn:hover{
+border-color:var(--navy)
+}
+
+.subcat-btn.active{
+background:var(--navy);
+color:white;
+border-color:var(--navy)
+}
+
+.subcat-tag{
+display:inline-block;
+align-self:flex-start;
+background:#f5f0e1;
+color:#7a5b18;
+border-radius:8px;
+padding:3px 8px;
+font-size:11px;
+font-weight:bold;
+margin-bottom:6px
 }
 
 /* بطاقات المنتجات */
@@ -785,7 +826,7 @@ padding:10px 8px
 
   <div class="toolbar">
     <div class="search-box">
-      <input type="search" id="searchInput" placeholder="ابحث باسم المنتج أو الوصف..." aria-label="ابحث عن منتج">
+      <input type="search" id="searchInput" placeholder="ابحث باسم المنتج أو الوصف أو القسم الفرعي..." aria-label="ابحث عن منتج">
       <button type="button" class="clear-search" id="clearSearchBtn" aria-label="مسح البحث">✕</button>
     </div>
 
@@ -835,6 +876,11 @@ padding:10px 8px
     </div>
 
     <div class="field">
+      <label>رقم هاتف بديل (اختياري)</label>
+      <input id="custAltPhone" inputmode="tel" autocomplete="tel-national" placeholder="رقم إضافي يستخدمه المندوب إذا تعذر الوصول للرقم الأول">
+    </div>
+
+    <div class="field">
       <label>المحافظة والمنطقة والعنوان</label>
       <textarea id="custAddress" autocomplete="street-address" placeholder="اكتب عنوان التوصيل بالتفصيل"></textarea>
     </div>
@@ -876,9 +922,19 @@ const ORDERED_CATEGORIES = [
   "متنوع"
 ];
 
+// الأقسام الفرعية المعتمدة (بدون أحذية وبدون الأقسام العامة المباشرة)
+const SUBCATEGORIES_BY_CATEGORY = {
+  "ملابس وإكسسوارات": ["ملابس رجالي", "ملابس حريمي", "ملابس أطفال", "إكسسوارات"],
+  "إلكترونيات": ["سماعات", "ساعات", "موبايلات", "إلكترونيات أخرى"],
+  "المنزل والمطبخ": ["أجهزة منزلية", "مجات", "أدوات المطبخ", "تنظيم وديكور المنزل"],
+  "شنط": ["شنط حريمي", "شنط ظهر / كروس", "محافظ وشنط صغيرة"],
+  "العناية الشخصية": ["عناية بالبشرة والشعر", "عطور ومعطرات", "مستلزمات شخصية"]
+};
+
 let products = [];
 let cart = {};
 let selectedCategory = null;
+let selectedSubcategory = null;
 let searchQuery = "";
 let sortOrder = "newest";
 let toastTimer = null;
@@ -929,7 +985,7 @@ async function loadProducts() {
 
   const { data, error } = await db
     .from("products")
-    .select("id,name,description,price,image_url,category,stock,is_active,created_at")
+    .select("id,name,description,price,image_url,category,subcategory,stock,is_active,created_at")
     .eq("is_active", true)
     .order("created_at", { ascending: false });
 
@@ -993,6 +1049,7 @@ document.addEventListener("keydown", function(event) {
 function goHome() {
   closeMenu();
   selectedCategory = null;
+  selectedSubcategory = null;
   renderStoreView();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -1010,12 +1067,14 @@ function goCart() {
 /* الدخول على قسم أو الرجوع للصفحة الرئيسية للأقسام */
 function enterCategory(categoryName) {
   selectedCategory = categoryName;
+  selectedSubcategory = null;
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
 
 function showAllCategories() {
   selectedCategory = null;
+  selectedSubcategory = null;
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
@@ -1066,17 +1125,28 @@ function sortProductList(list) {
   return sorted;
 }
 
-function getFilteredProducts(categoryFilter) {
+function getFilteredProducts(categoryFilter, subcategoryFilter = null) {
   const matching = products.filter(p => {
     const matchesCat = !categoryFilter || p.category === categoryFilter;
     if (!matchesCat) return false;
+
+    if (subcategoryFilter && String(p.subcategory || "").trim() !== subcategoryFilter) {
+      return false;
+    }
+
     if (!searchQuery) return true;
 
     const name = String(p.name || "").toLowerCase();
     const desc = String(p.description || "").toLowerCase();
     const cat = String(p.category || "").toLowerCase();
+    const subcat = String(p.subcategory || "").toLowerCase();
 
-    return name.includes(searchQuery) || desc.includes(searchQuery) || cat.includes(searchQuery);
+    return (
+      name.includes(searchQuery) ||
+      desc.includes(searchQuery) ||
+      cat.includes(searchQuery) ||
+      subcat.includes(searchQuery)
+    );
   });
 
   return sortProductList(matching);
@@ -1092,6 +1162,7 @@ function renderProductCardsHTML(list) {
     const stockLabel = available
       ? `المتوفر: ${stock.toLocaleString("ar-EG")}`
       : "غير متوفر حاليًا";
+    const subcatText = p.category !== "أحذية" ? String(p.subcategory || "").trim() : "";
 
     return `
       <article class="card">
@@ -1104,6 +1175,7 @@ function renderProductCardsHTML(list) {
 
         <div class="cardbody">
           <span class="stock-badge ${available ? "" : "out"}">${escapeHTML(stockLabel)}</span>
+          ${subcatText ? `<span class="subcat-tag">${escapeHTML(subcatText)}</span>` : ""}
           <h4>${escapeHTML(p.name)}</h4>
           <div class="desc">${escapeHTML(p.description || "")}</div>
           <div class="price">${formatPrice(p.price)}</div>
@@ -1121,8 +1193,23 @@ function renderStoreView() {
   const view = document.getElementById("storeView");
 
   if (selectedCategory) {
-    const list = getFilteredProducts(selectedCategory);
+    const subcats = SUBCATEGORIES_BY_CATEGORY[selectedCategory] || [];
+    const activeSub = subcats.includes(selectedSubcategory) ? selectedSubcategory : null;
+    const list = getFilteredProducts(selectedCategory, activeSub);
     const emoji = categoryEmoji[selectedCategory] || "🛍️";
+
+    const subcatBarHTML = subcats.length > 0
+      ? `
+        <div class="subcat-bar" role="group" aria-label="الأقسام الفرعية">
+          <button type="button" class="subcat-btn ${!activeSub ? "active" : ""}" data-subcat="">الكل</button>
+          ${subcats.map(sub => `
+            <button type="button" class="subcat-btn ${activeSub === sub ? "active" : ""}" data-subcat="${escapeHTML(sub)}">
+              ${escapeHTML(sub)}
+            </button>
+          `).join("")}
+        </div>
+      `
+      : "";
 
     const bodyHTML = list.length > 0
       ? `<div class="grid">${renderProductCardsHTML(list)}</div>`
@@ -1136,12 +1223,21 @@ function renderStoreView() {
       </div>
       <div class="active-cat-banner">
         <span class="banner-icon" aria-hidden="true">${emoji}</span>
-        <h3>${escapeHTML(selectedCategory)}</h3>
+        <h3>${escapeHTML(selectedCategory)}${activeSub ? ` — ${escapeHTML(activeSub)}` : ""}</h3>
       </div>
+      ${subcatBarHTML}
       ${bodyHTML}
     `;
 
     document.getElementById("backToCatsBtn").addEventListener("click", showAllCategories);
+
+    view.querySelectorAll("[data-subcat]").forEach(btn => {
+      btn.addEventListener("click", function() {
+        selectedSubcategory = this.dataset.subcat || null;
+        renderStoreView();
+      });
+    });
+
     view.querySelectorAll("[data-add]").forEach(button => {
       button.addEventListener("click", function() {
         addToCart(this.dataset.add);
@@ -1328,6 +1424,7 @@ async function submitOrder() {
 
   const name = document.getElementById("custName").value.trim();
   const phone = document.getElementById("custPhone").value.trim();
+  const altPhone = document.getElementById("custAltPhone").value.trim();
   const address = document.getElementById("custAddress").value.trim();
   const notes = document.getElementById("custNotes").value.trim();
 
@@ -1372,6 +1469,7 @@ async function submitOrder() {
       {
         customer_name: name,
         customer_phone: phone,
+        alt_phone: altPhone || null,
         customer_address: address,
         notes: notes || null,
         items: orderItems,
@@ -1391,6 +1489,9 @@ async function submitOrder() {
   let message = "طلب جديد من MY MARKET 🛍️\n\n";
   message += "الاسم: " + name + "\n";
   message += "الهاتف: " + phone + "\n";
+  if (altPhone) {
+    message += "هاتف بديل: " + altPhone + "\n";
+  }
   message += "العنوان: " + address + "\n\n";
   message += "المنتجات:\n";
 
@@ -1413,6 +1514,7 @@ async function submitOrder() {
 
   cart = {};
   renderCart();
+  document.getElementById("custAltPhone").value = "";
   document.getElementById("custNotes").value = "";
   closeCheckout();
   showToast("تم تسجيل طلبك بنجاح ✅");
