@@ -31,6 +31,10 @@ button{
 button:disabled{opacity:.6;cursor:not-allowed}
 button.secondary{background:#314866;color:white}
 button.delete{background:#a93636;color:white}
+button.mini-del{
+ width:auto;margin:0;padding:4px 8px;font-size:12px;
+ border-radius:6px;background:#a93636;color:#fff
+}
 .product,.order-card{
  background:#203653;padding:13px;
  border-radius:10px;margin:10px 0
@@ -63,15 +67,30 @@ button.delete{background:#a93636;color:white}
 }
 .order-controls select{flex:1;min-width:160px;margin:0}
 .order-controls button{width:auto;margin:0;padding:11px 16px}
-.preview-wrap{
- margin:8px 0;
- display:none;
- align-items:center;
- gap:10px
+.gallery-preview{
+ display:flex;gap:10px;flex-wrap:wrap;margin:10px 0
 }
-.preview-wrap img{
- width:80px;height:80px;object-fit:cover;
- border-radius:8px;border:1px solid #d9ad50
+.thumb-box{
+ position:relative;background:#203653;padding:6px;
+ border-radius:8px;border:1px solid #355075;
+ display:flex;flex-direction:column;align-items:center;gap:5px
+}
+.thumb-box img{
+ width:82px;height:82px;object-fit:cover;
+ border-radius:6px;border:1px solid #d9ad50
+}
+.thumb-tag{
+ font-size:11px;color:#e5bd65
+}
+.video-preview-box{
+ margin:10px 0;background:#203653;padding:10px;
+ border-radius:8px;border:1px solid #355075
+}
+.video-preview-box video{
+ width:100%;max-height:220px;border-radius:8px;background:#0c1628
+}
+.media-badge{
+ display:inline-block;font-size:12px;color:#e5bd65;margin-top:4px
 }
 .actions{display:flex;gap:8px;margin-top:10px}
 .actions button{flex:1}
@@ -145,16 +164,35 @@ button.delete{background:#a93636;color:white}
 
 <input id="stock" type="number" min="0" step="1" placeholder="الكمية المتاحة">
 
-<label style="display:block;margin-top:10px;font-size:14px;color:#e5bd65">صورة المنتج من الجهاز</label>
+<label style="display:block;margin-top:10px;font-size:14px;color:#e5bd65">صور المنتج من الجهاز (يمكن اختيار أكثر من صورة)</label>
 <input
- id="imageFile"
+ id="imageFiles"
  type="file"
  accept="image/jpeg,image/png,image/webp"
+ multiple
 >
 
-<div class="preview-wrap" id="previewWrap">
- <img id="imagePreview" src="" alt="معاينة الصورة">
- <span id="previewNote" style="font-size:13px;color:#cfd9e8"></span>
+<div class="gallery-preview" id="galleryPreview"></div>
+
+<label style="display:block;margin-top:12px;font-size:14px;color:#e5bd65">فيديو المنتج من الجهاز (اختياري)</label>
+<input
+ id="videoFile"
+ type="file"
+ accept="video/mp4,video/webm,video/quicktime"
+>
+
+<input
+ id="videoUrlInput"
+ type="url"
+ placeholder="أو ضع رابط فيديو مباشر (اختياري)"
+>
+
+<div class="video-preview-box" id="videoPreviewBox" style="display:none">
+ <video id="videoPreview" controls playsinline preload="metadata"></video>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px">
+  <span id="videoNote" style="font-size:12px;color:#cfd9e8"></span>
+  <button type="button" class="mini-del" id="removeVideoBtn">إزالة الفيديو</button>
+ </div>
 </div>
 
 <label style="display:flex;align-items:center;gap:8px;margin:10px 0">
@@ -241,8 +279,11 @@ SUPABASE_KEY
 const $ = id => document.getElementById(id);
 
 let editingId = null;
-let existingImageUrl = null;
-let previewObjectUrl = null;
+let existingImages = [];        // الصور المحفوظة حاليًا للمنتج (نبدأ بالصورة الرئيسية إن وجدت)
+let pendingNewImageFiles = [];  // ملفات الصور الجديدة المختارة للحفظ
+let existingVideoUrl = null;
+let pendingVideoFile = null;
+let videoObjectUrl = null;
 let allProducts = [];
 let allOrders = [];
 
@@ -258,6 +299,21 @@ function escapeHTML(value){
  '"':'&quot;',
  "'":'&#39;'
 })[char]);
+}
+
+function normalizeProductImages(product){
+ const arr = [];
+ if (Array.isArray(product?.images)) {
+  for (const u of product.images) {
+   const clean = String(u || '').trim();
+   if (clean && !arr.includes(clean)) arr.push(clean);
+  }
+ }
+ const mainImg = String(product?.image_url || '').trim();
+ if (mainImg && !arr.includes(mainImg)) {
+  arr.unshift(mainImg);
+ }
+ return arr;
 }
 
 function populateSubcategorySelect(categoryName, selectedSub = ''){
@@ -310,41 +366,156 @@ function formatAmount(amount){
  return val.toLocaleString('ar-EG') + ' ج.م';
 }
 
-function clearPreview(){
- if (previewObjectUrl) {
-  URL.revokeObjectURL(previewObjectUrl);
-  previewObjectUrl = null;
- }
- $('imagePreview').src = '';
- $('previewNote').textContent = '';
- $('previewWrap').style.display = 'none';
-}
+function renderGalleryPreview(){
+ const container = $('galleryPreview');
+ container.innerHTML = '';
 
-function showPreview(src, note){
- if (!src) {
-  clearPreview();
+ const items = [];
+
+ existingImages.forEach((url, idx) => {
+  items.push({
+   kind: 'existing',
+   index: idx,
+   src: url,
+   label: idx === 0 && pendingNewImageFiles.length === 0 ? 'رئيسية' : 'محفوظة'
+  });
+ });
+
+ pendingNewImageFiles.forEach((entry, idx) => {
+  items.push({
+   kind: 'new',
+   index: idx,
+   src: entry.objectUrl,
+   label: existingImages.length === 0 && idx === 0 ? 'رئيسية (جديد)' : 'جديدة'
+  });
+ });
+
+ if (!items.length) {
   return;
  }
- $('imagePreview').src = src;
- $('previewNote').textContent = note || '';
- $('previewWrap').style.display = 'flex';
+
+ container.innerHTML = items.map((item, globalIdx) => `
+  <div class="thumb-box">
+   <img src="${escapeHTML(item.src)}" alt="صورة ${globalIdx + 1}">
+   <span class="thumb-tag">${globalIdx === 0 ? 'صورة رئيسية' : escapeHTML(item.label)}</span>
+   <button type="button" class="mini-del" data-remove-img="${item.kind}:${item.index}">حذف</button>
+  </div>
+ `).join('');
+
+ container.querySelectorAll('[data-remove-img]').forEach(btn => {
+  btn.addEventListener('click', () => {
+   const [kind, idxStr] = btn.dataset.removeImg.split(':');
+   const idx = Number(idxStr);
+   if (kind === 'existing') {
+    existingImages.splice(idx, 1);
+   } else if (kind === 'new') {
+    const removed = pendingNewImageFiles.splice(idx, 1)[0];
+    if (removed?.objectUrl) URL.revokeObjectURL(removed.objectUrl);
+   }
+   renderGalleryPreview();
+  });
+ });
+}
+
+function clearVideoPreview(){
+ if (videoObjectUrl) {
+  URL.revokeObjectURL(videoObjectUrl);
+  videoObjectUrl = null;
+ }
+ $('videoPreview').removeAttribute('src');
+ $('videoPreview').load();
+ $('videoNote').textContent = '';
+ $('videoPreviewBox').style.display = 'none';
+}
+
+function syncVideoPreview(){
+ clearVideoPreview();
+ const typedUrl = $('videoUrlInput').value.trim();
+
+ if (pendingVideoFile) {
+  videoObjectUrl = URL.createObjectURL(pendingVideoFile);
+  $('videoPreview').src = videoObjectUrl;
+  $('videoNote').textContent = 'سيتم رفع هذا الفيديو عند الحفظ';
+  $('videoPreviewBox').style.display = 'block';
+  return;
+ }
+
+ const activeSrc = typedUrl || existingVideoUrl || '';
+ if (activeSrc) {
+  $('videoPreview').src = activeSrc;
+  $('videoNote').textContent = typedUrl ? 'رابط فيديو خارجي/مباشر' : 'الفيديو الحالي للمنتج';
+  $('videoPreviewBox').style.display = 'block';
+ }
 }
 
 $('category').addEventListener('change', () => {
  populateSubcategorySelect($('category').value.trim(), '');
 });
 
-$('imageFile').addEventListener('change', () => {
- const file = $('imageFile').files && $('imageFile').files[0];
- if (!file) {
-  showPreview(existingImageUrl, existingImageUrl ? 'الصورة الحالية للمنتج' : '');
+$('imageFiles').addEventListener('change', () => {
+ const files = Array.from($('imageFiles').files || []);
+ if (!files.length) return;
+
+ const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+ const maxBytes = 5 * 1024 * 1024;
+
+ for (const file of files) {
+  if (!allowedTypes.includes(file.type)) {
+   message('الصيغ المسموحة للصور هي JPG و PNG و WEBP فقط');
+   continue;
+  }
+  if (file.size > maxBytes) {
+   message(`حجم الصورة (${file.name}) يتجاوز 5 ميجابايت`);
+   continue;
+  }
+  pendingNewImageFiles.push({
+   file,
+   objectUrl: URL.createObjectURL(file)
+  });
+ }
+
+ $('imageFiles').value = '';
+ renderGalleryPreview();
+});
+
+$('videoFile').addEventListener('change', () => {
+ const file = $('videoFile').files && $('videoFile').files[0];
+ if (!file) return;
+
+ const allowedVideoTypes = ['video/mp4', 'video/webm', 'video/quicktime'];
+ const maxVideoBytes = 25 * 1024 * 1024;
+
+ if (!allowedVideoTypes.includes(file.type)) {
+  message('الصيغ المسموحة للفيديو هي MP4 و WEBM و MOV فقط');
+  $('videoFile').value = '';
   return;
  }
- if (previewObjectUrl) {
-  URL.revokeObjectURL(previewObjectUrl);
+
+ if (file.size > maxVideoBytes) {
+  message('حجم الفيديو يجب ألا يتجاوز 25 ميجابايت');
+  $('videoFile').value = '';
+  return;
  }
- previewObjectUrl = URL.createObjectURL(file);
- showPreview(previewObjectUrl, 'سيتم رفع هذه الصورة عند الحفظ');
+
+ pendingVideoFile = file;
+ $('videoUrlInput').value = '';
+ syncVideoPreview();
+});
+
+$('videoUrlInput').addEventListener('input', () => {
+ if ($('videoUrlInput').value.trim()) {
+  pendingVideoFile = null;
+  $('videoFile').value = '';
+ }
+ syncVideoPreview();
+});
+
+$('removeVideoBtn').addEventListener('click', () => {
+ pendingVideoFile = null;
+ existingVideoUrl = null;
+ $('videoFile').value = '';
+ $('videoUrlInput').value = '';
+ clearVideoPreview();
 });
 
 // استعادة كلمة المرور
@@ -664,20 +835,10 @@ async function loadOrders(){
  renderOrdersList();
 }
 
-async function uploadSelectedImage(file){
- const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
- if (!allowedTypes.includes(file.type)) {
-  throw new Error('الصيغ المسموحة للصور هي JPG و PNG و WEBP فقط');
- }
-
- const maxBytes = 5 * 1024 * 1024;
- if (file.size > maxBytes) {
-  throw new Error('حجم الصورة يجب ألا يتجاوز 5 ميجابايت');
- }
-
- const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+async function uploadMediaFile(file, folder = 'items'){
+ const ext = file.name.split('.').pop()?.toLowerCase() || 'bin';
  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
- const filePath = `items/${fileName}`;
+ const filePath = `${folder}/${fileName}`;
 
  const { error: uploadError } = await supabase.storage
   .from(STORAGE_BUCKET)
@@ -687,7 +848,7 @@ async function uploadSelectedImage(file){
   });
 
  if (uploadError) {
-  throw new Error('فشل رفع الصورة: ' + uploadError.message);
+  throw new Error('فشل رفع الملف: ' + uploadError.message);
  }
 
  const { data: publicData } = supabase.storage
@@ -695,7 +856,7 @@ async function uploadSelectedImage(file){
   .getPublicUrl(filePath);
 
  if (!publicData?.publicUrl) {
-  throw new Error('تعذر الحصول على رابط الصورة بعد الرفع');
+  throw new Error('تعذر الحصول على رابط الملف بعد الرفع');
  }
 
  return publicData.publicUrl;
@@ -718,16 +879,22 @@ function renderProductsList(){
   return;
  }
 
- $('productsList').innerHTML=list.map(p=>`
+ $('productsList').innerHTML=list.map(p=>{
+  const imgs = normalizeProductImages(p);
+  const cover = imgs[0] || '';
+  const hasVideo = Boolean(String(p.video_url || '').trim());
+
+  return `
   <div class="product">
    <div style="display:flex;gap:12px;align-items:center">
-    ${p.image_url ? `<img src="${escapeHTML(p.image_url)}" alt="${escapeHTML(p.name)}">` : ''}
+    ${cover ? `<img src="${escapeHTML(cover)}" alt="${escapeHTML(p.name)}">` : ''}
     <div>
      <strong>${escapeHTML(p.name)}</strong>
      <p>السعر: ${escapeHTML(p.price)} ج.م</p>
      <p>القسم: ${escapeHTML(p.category)}${p.subcategory ? ` — ${escapeHTML(p.subcategory)}` : ''}</p>
      <p>الكمية: ${escapeHTML(p.stock)}</p>
      <p>${p.is_active?'نشط':'غير نشط'}</p>
+     <span class="media-badge">صور: ${imgs.length}${hasVideo ? ' • فيديو متاح' : ''}</span>
     </div>
    </div>
    <div class="actions">
@@ -735,16 +902,22 @@ function renderProductsList(){
     <button type="button" class="delete" data-delete="${escapeHTML(p.id)}">حذف</button>
    </div>
   </div>
- `).join('');
+ `;
+ }).join('');
 
  document.querySelectorAll('[data-edit]').forEach(btn=>{
   btn.addEventListener('click',()=>{
    const p=allProducts.find(x=>String(x.id)===String(btn.dataset.edit));
    if(!p)return;
 
+   clearObjectUrls();
    const validCat = ALLOWED_CATEGORIES.includes(p.category) ? p.category : 'متنوع';
    editingId=p.id;
-   existingImageUrl=p.image_url||null;
+   existingImages=normalizeProductImages(p);
+   pendingNewImageFiles=[];
+   existingVideoUrl=String(p.video_url || '').trim() || null;
+   pendingVideoFile=null;
+
    $('formTitle').textContent='تعديل منتج';
    $('productName').value=p.name;
    $('description').value=p.description||'';
@@ -752,8 +925,11 @@ function renderProductsList(){
    $('category').value=validCat;
    populateSubcategorySelect(validCat, p.subcategory || '');
    $('stock').value=p.stock;
-   $('imageFile').value='';
-   showPreview(existingImageUrl, existingImageUrl ? 'الصورة الحالية (اختر ملفًا جديدًا لتغييرها)' : '');
+   $('imageFiles').value='';
+   $('videoFile').value='';
+   $('videoUrlInput').value=existingVideoUrl || '';
+   renderGalleryPreview();
+   syncVideoPreview();
    $('active').checked=Boolean(p.is_active);
    $('saveBtn').textContent='حفظ التعديلات';
    window.scrollTo({top:0,behavior:'smooth'});
@@ -813,7 +989,7 @@ $('saveBtn').addEventListener('click',async()=>{
  const subcategory = allowedSubs.includes(rawSub) ? rawSub : null;
  const price=Number($('price').value);
  const stock=Number($('stock').value);
- const selectedFile=$('imageFile').files && $('imageFile').files[0];
+ const typedVideoUrl=$('videoUrlInput').value.trim();
 
  if(!name || !ALLOWED_CATEGORIES.includes(category) || $('price').value==='' ||
     $('stock').value==='' || !Number.isFinite(price) ||
@@ -824,15 +1000,30 @@ $('saveBtn').addEventListener('click',async()=>{
 
  $('saveBtn').disabled = true;
 
- let finalImageUrl = existingImageUrl;
-
  try {
-  if (selectedFile) {
-   message('جاري رفع الصورة وحفظ المنتج...');
-   finalImageUrl = await uploadSelectedImage(selectedFile);
-  } else {
-   message('جاري حفظ المنتج...');
+  const finalImages = [...existingImages];
+
+  if (pendingNewImageFiles.length > 0) {
+   message(`جاري رفع ${pendingNewImageFiles.length} صورة...`);
+   for (const item of pendingNewImageFiles) {
+    const uploadedUrl = await uploadMediaFile(item.file, 'items');
+    if (!finalImages.includes(uploadedUrl)) {
+     finalImages.push(uploadedUrl);
+    }
+   }
   }
+
+  let finalVideoUrl = null;
+  if (pendingVideoFile) {
+   message('جاري رفع الفيديو وحفظ المنتج...');
+   finalVideoUrl = await uploadMediaFile(pendingVideoFile, 'videos');
+  } else if (typedVideoUrl) {
+   finalVideoUrl = typedVideoUrl;
+  } else if (existingVideoUrl) {
+   finalVideoUrl = existingVideoUrl;
+  }
+
+  message('جاري حفظ المنتج...');
 
   const product={
    name,
@@ -841,7 +1032,9 @@ $('saveBtn').addEventListener('click',async()=>{
    category,
    subcategory,
    stock,
-   image_url:finalImageUrl||null,
+   image_url: finalImages[0] || null,
+   images: finalImages,
+   video_url: finalVideoUrl,
    is_active:$('active').checked
   };
 
@@ -867,9 +1060,23 @@ $('saveBtn').addEventListener('click',async()=>{
  }
 });
 
+function clearObjectUrls(){
+ for (const entry of pendingNewImageFiles) {
+  if (entry?.objectUrl) URL.revokeObjectURL(entry.objectUrl);
+ }
+ if (videoObjectUrl) {
+  URL.revokeObjectURL(videoObjectUrl);
+  videoObjectUrl = null;
+ }
+}
+
 function resetForm(){
+ clearObjectUrls();
  editingId=null;
- existingImageUrl=null;
+ existingImages=[];
+ pendingNewImageFiles=[];
+ existingVideoUrl=null;
+ pendingVideoFile=null;
  $('formTitle').textContent='إضافة منتج جديد';
  $('productName').value='';
  $('description').value='';
@@ -877,8 +1084,11 @@ function resetForm(){
  $('category').value='';
  populateSubcategorySelect('', '');
  $('stock').value='';
- $('imageFile').value='';
- clearPreview();
+ $('imageFiles').value='';
+ $('videoFile').value='';
+ $('videoUrlInput').value='';
+ $('galleryPreview').innerHTML='';
+ clearVideoPreview();
  $('active').checked=true;
  $('saveBtn').textContent='حفظ المنتج';
 }
