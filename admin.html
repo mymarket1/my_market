@@ -174,11 +174,11 @@ button.mini-del{
 
 <div class="gallery-preview" id="galleryPreview"></div>
 
-<label style="display:block;margin-top:12px;font-size:14px;color:#e5bd65">فيديو المنتج من الجهاز (اختياري)</label>
+<label style="display:block;margin-top:12px;font-size:14px;color:#e5bd65">فيديو المنتج من المعرض أو الجهاز (اختياري)</label>
 <input
  id="videoFile"
  type="file"
- accept="video/mp4,video/webm,video/quicktime"
+ accept="video/*"
 >
 
 <input
@@ -279,8 +279,8 @@ SUPABASE_KEY
 const $ = id => document.getElementById(id);
 
 let editingId = null;
-let existingImages = [];        // الصور المحفوظة حاليًا للمنتج (نبدأ بالصورة الرئيسية إن وجدت)
-let pendingNewImageFiles = [];  // ملفات الصور الجديدة المختارة للحفظ
+let existingImages = [];
+let pendingNewImageFiles = [];
 let existingVideoUrl = null;
 let pendingVideoFile = null;
 let videoObjectUrl = null;
@@ -299,6 +299,19 @@ function escapeHTML(value){
  '"':'&quot;',
  "'":'&#39;'
 })[char]);
+}
+
+function getSafeExtension(file, fallback = 'bin'){
+ const parts = String(file?.name || '').split('.');
+ const rawExt = parts.length > 1 ? parts.pop().toLowerCase().replace(/[^a-z0-9]/g, '') : '';
+ if (rawExt) return rawExt;
+ if (file?.type === 'video/mp4') return 'mp4';
+ if (file?.type === 'video/webm') return 'webm';
+ if (file?.type === 'video/quicktime') return 'mov';
+ if (file?.type === 'image/png') return 'png';
+ if (file?.type === 'image/webp') return 'webp';
+ if (file?.type === 'image/jpeg') return 'jpg';
+ return fallback;
 }
 
 function normalizeProductImages(product){
@@ -460,7 +473,7 @@ $('imageFiles').addEventListener('change', () => {
  const maxBytes = 5 * 1024 * 1024;
 
  for (const file of files) {
-  if (!allowedTypes.includes(file.type)) {
+  if (file.type && !allowedTypes.includes(file.type)) {
    message('الصيغ المسموحة للصور هي JPG و PNG و WEBP فقط');
    continue;
   }
@@ -482,17 +495,9 @@ $('videoFile').addEventListener('change', () => {
  const file = $('videoFile').files && $('videoFile').files[0];
  if (!file) return;
 
- const allowedVideoTypes = ['video/mp4', 'video/webm', 'video/quicktime'];
- const maxVideoBytes = 25 * 1024 * 1024;
-
- if (!allowedVideoTypes.includes(file.type)) {
-  message('الصيغ المسموحة للفيديو هي MP4 و WEBM و MOV فقط');
-  $('videoFile').value = '';
-  return;
- }
-
+ const maxVideoBytes = 35 * 1024 * 1024;
  if (file.size > maxVideoBytes) {
-  message('حجم الفيديو يجب ألا يتجاوز 25 ميجابايت');
+  message('حجم الفيديو يجب ألا يتجاوز 35 ميجابايت');
   $('videoFile').value = '';
   return;
  }
@@ -627,7 +632,6 @@ $('loginBtn').addEventListener('click',async()=>{
 
 /* ضبط المخزون تلقائيًا عند تأكيد أو إلغاء الطلب */
 async function adjustStockForOrder(items, direction) {
- // direction: -1 للخصم عند التأكيد، +1 للإرجاع عند الإلغاء
  const list = Array.isArray(items)
   ? items
   : (typeof items === 'string' ? (() => { try { return JSON.parse(items); } catch { return []; } })() : []);
@@ -836,7 +840,7 @@ async function loadOrders(){
 }
 
 async function uploadMediaFile(file, folder = 'items'){
- const ext = file.name.split('.').pop()?.toLowerCase() || 'bin';
+ const ext = getSafeExtension(file, folder === 'videos' ? 'mp4' : 'jpg');
  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
  const filePath = `${folder}/${fileName}`;
 
