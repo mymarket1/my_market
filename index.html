@@ -580,27 +580,28 @@ color:white;
 margin-top:auto
 }
 
-/* صفحة المنتج العادية داخل الموقع */
+/* صفحة المنتج: عمود واحد منظم (صورة ← بيانات ← وصف مع عرض المزيد ← زر السلة) */
 
 .product-page{
 background:white;
 border:1px solid #e7eaf0;
 border-radius:20px;
-padding:20px;
-box-shadow:0 6px 22px #15243b0d
+padding:18px;
+box-shadow:0 6px 22px #15243b0d;
+max-width:640px;
+margin:auto
 }
 
-.product-page-grid{
-display:grid;
-grid-template-columns:1fr 1fr;
-gap:24px;
-align-items:start
+.product-page-stack{
+display:flex;
+flex-direction:column;
+gap:14px
 }
 
 .media-tabs{
 display:flex;
 gap:8px;
-margin-bottom:12px
+margin-bottom:10px
 }
 
 .media-tab{
@@ -620,8 +621,8 @@ color:white
 .gallery-stage{
 position:relative;
 width:100%;
-height:330px;
-border-radius:14px;
+height:310px;
+border-radius:16px;
 overflow:hidden;
 background:#eef1f6;
 display:grid;
@@ -639,15 +640,17 @@ display:block
 position:absolute;
 top:50%;
 transform:translateY(-50%);
-background:rgba(16,29,53,.78);
-color:white;
+background:rgba(255,255,255,.92);
+color:var(--navy);
+border:1px solid #dce1e8;
 border-radius:999px;
-width:36px;
-height:36px;
+width:38px;
+height:38px;
 padding:0;
 display:grid;
 place-items:center;
-font-size:16px;
+font-size:18px;
+box-shadow:0 4px 12px rgba(0,0,0,.14);
 z-index:2
 }
 
@@ -662,8 +665,8 @@ padding:10px 0 4px
 }
 
 .thumb-item{
-width:66px;
-height:66px;
+width:64px;
+height:64px;
 border-radius:10px;
 overflow:hidden;
 border:2px solid transparent;
@@ -686,22 +689,22 @@ display:block
 
 .video-stage{
 width:100%;
-border-radius:14px;
+border-radius:16px;
 overflow:hidden;
 background:#0c1628
 }
 
 .video-stage video{
 width:100%;
-max-height:380px;
+max-height:360px;
 display:block;
 background:#0c1628
 }
 
 .product-page-info h2{
-margin:0 0 10px;
-font-size:22px;
-line-height:1.4;
+margin:0 0 8px;
+font-size:21px;
+line-height:1.45;
 color:var(--navy)
 }
 
@@ -710,14 +713,14 @@ display:flex;
 align-items:center;
 gap:8px;
 flex-wrap:wrap;
-margin:10px 0
+margin:6px 0 10px
 }
 
 .detail-price{
 font-size:20px;
 font-weight:bold;
 color:var(--navy);
-margin:10px 0 14px
+margin:6px 0 12px
 }
 
 .detail-desc-box{
@@ -725,7 +728,7 @@ background:#f8f9fb;
 border:1px solid #e7eaf0;
 border-radius:14px;
 padding:14px;
-margin-bottom:16px
+margin-bottom:4px
 }
 
 .detail-desc-box h3{
@@ -741,6 +744,29 @@ line-height:1.9;
 margin:0;
 white-space:pre-line;
 overflow-wrap:anywhere
+}
+
+.detail-desc.collapsed{
+display:-webkit-box;
+-webkit-line-clamp:4;
+-webkit-box-orient:vertical;
+overflow:hidden
+}
+
+.toggle-desc-btn{
+margin-top:8px;
+background:transparent;
+color:#0f6e6a;
+padding:4px 0;
+font-size:13px;
+font-weight:bold;
+display:inline-flex;
+align-items:center;
+gap:4px
+}
+
+.toggle-desc-btn:hover{
+text-decoration:underline
 }
 
 /* رسالة صغيرة عند الإضافة للسلة */
@@ -911,7 +937,7 @@ font-size:44px
 
 .photo{height:150px;font-size:46px}
 
-.product-page-grid{grid-template-columns:1fr;gap:16px}
+.product-page{padding:14px}
 
 .gallery-stage{height:250px}
 }
@@ -928,7 +954,7 @@ font-size:13px;
 padding:10px 8px
 }
 
-.gallery-stage{height:220px}
+.gallery-stage{height:225px}
 }
 </style>
 </head>
@@ -1076,8 +1102,10 @@ padding:10px 8px
 
     <div class="field">
       <label for="custCity">المركز أو المدينة</label>
-      <input id="custCity" list="egyptCitiesList" autocomplete="address-level2" placeholder="اختر أو اكتب المركز أو المدينة أو الحي">
-      <datalist id="egyptCitiesList"></datalist>
+      <select id="custCity" aria-label="اختر المركز أو المدينة">
+        <option value="">اختر المحافظة أولًا</option>
+      </select>
+      <input id="custCityOther" type="text" placeholder="اكتب اسم المركز أو المدينة" style="display:none;margin-top:6px">
     </div>
 
     <div class="field">
@@ -1173,6 +1201,7 @@ let toastTimer = null;
 // حالة صفحة المنتج العادية
 let activeMediaTab = "images";
 let activeImageIndex = 0;
+let isDescriptionExpanded = false;
 
 const categoryEmoji = {
   "ملابس وإكسسوارات": "👕",
@@ -1189,26 +1218,46 @@ const categoryEmoji = {
 
 function initCheckoutLocationSelectors() {
   const govSelect = document.getElementById("custGov");
-  const cityInput = document.getElementById("custCity");
-  const citiesList = document.getElementById("egyptCitiesList");
-  if (!govSelect || !cityInput || !citiesList) return;
+  const citySelect = document.getElementById("custCity");
+  const cityOtherInput = document.getElementById("custCityOther");
+  if (!govSelect || !citySelect || !cityOtherInput) return;
 
   const govNames = Object.keys(EGYPT_CITIES_BY_GOV);
   govSelect.innerHTML = '<option value="">اختر المحافظة</option>' +
     govNames.map(gov => `<option value="${escapeHTML(gov)}">${escapeHTML(gov)}</option>`).join("");
 
-  function updateCitySuggestions() {
+  function updateCityOptions() {
     const chosenGov = govSelect.value;
-    const cities = chosenGov ? (EGYPT_CITIES_BY_GOV[chosenGov] || []) : [];
-    citiesList.innerHTML = cities.map(city => `<option value="${escapeHTML(city)}"></option>`).join("");
+    cityOtherInput.value = "";
+    cityOtherInput.style.display = "none";
+
+    if (!chosenGov) {
+      citySelect.innerHTML = '<option value="">اختر المحافظة أولًا</option>';
+      citySelect.value = "";
+      return;
+    }
+
+    const cities = EGYPT_CITIES_BY_GOV[chosenGov] || [];
+    citySelect.innerHTML =
+      '<option value="">اختر المركز أو المدينة</option>' +
+      cities.map(city => `<option value="${escapeHTML(city)}">${escapeHTML(city)}</option>`).join("") +
+      '<option value="__OTHER__">مركز أو مدينة أخرى</option>';
+    citySelect.value = "";
   }
 
-  govSelect.addEventListener("change", () => {
-    cityInput.value = "";
-    updateCitySuggestions();
+  govSelect.addEventListener("change", updateCityOptions);
+
+  citySelect.addEventListener("change", () => {
+    const isOther = citySelect.value === "__OTHER__";
+    cityOtherInput.style.display = isOther ? "block" : "none";
+    if (!isOther) {
+      cityOtherInput.value = "";
+    } else {
+      cityOtherInput.focus();
+    }
   });
 
-  updateCitySuggestions();
+  updateCityOptions();
 }
 
 function escapeHTML(value) {
@@ -1334,6 +1383,7 @@ function goHome() {
   selectedCategory = null;
   selectedSubcategory = null;
   selectedProductId = null;
+  isDescriptionExpanded = false;
   renderStoreView();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -1341,6 +1391,7 @@ function goHome() {
 function goProducts() {
   closeMenu();
   selectedProductId = null;
+  isDescriptionExpanded = false;
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
@@ -1355,6 +1406,7 @@ function enterCategory(categoryName) {
   selectedCategory = categoryName;
   selectedSubcategory = null;
   selectedProductId = null;
+  isDescriptionExpanded = false;
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
@@ -1363,6 +1415,7 @@ function showAllCategories() {
   selectedCategory = null;
   selectedSubcategory = null;
   selectedProductId = null;
+  isDescriptionExpanded = false;
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
@@ -1377,6 +1430,7 @@ function openProductPage(productId) {
   }
   activeMediaTab = "images";
   activeImageIndex = 0;
+  isDescriptionExpanded = false;
 
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
@@ -1384,6 +1438,7 @@ function openProductPage(productId) {
 
 function backFromProductPage() {
   selectedProductId = null;
+  isDescriptionExpanded = false;
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
@@ -1531,6 +1586,8 @@ function renderSingleProductPage(p) {
     ? `المتوفر: ${stock.toLocaleString("ar-EG")}`
     : "غير متوفر حاليًا";
   const subcatText = p.category !== "أحذية" ? String(p.subcategory || "").trim() : "";
+  const rawDesc = String(p.description || "").trim();
+  const hasLongDesc = rawDesc.length > 160 || rawDesc.split("\n").length > 4;
 
   if (activeImageIndex >= imgs.length) activeImageIndex = 0;
   if (activeImageIndex < 0) activeImageIndex = Math.max(0, imgs.length - 1);
@@ -1586,13 +1643,21 @@ function renderSingleProductPage(p) {
     `;
   }
 
+  const toggleBtnHTML = hasLongDesc
+    ? `
+      <button type="button" class="toggle-desc-btn" id="toggleDescBtn">
+        ${isDescriptionExpanded ? "عرض أقل ▲" : "عرض المزيد ▼"}
+      </button>
+    `
+    : "";
+
   view.innerHTML = `
     <div class="top-bar">
       <button type="button" class="back-btn" id="backFromProdBtn">← رجوع للقسم</button>
     </div>
 
     <section class="product-page">
-      <div class="product-page-grid">
+      <div class="product-page-stack">
         <div>
           ${tabsHTML}
           ${mediaStageHTML}
@@ -1610,7 +1675,8 @@ function renderSingleProductPage(p) {
 
           <div class="detail-desc-box">
             <h3>وصف المنتج</h3>
-            <p class="detail-desc">${escapeHTML(p.description || "لا يوجد وصف إضافي لهذا المنتج.")}</p>
+            <p class="detail-desc ${hasLongDesc && !isDescriptionExpanded ? "collapsed" : ""}" id="productDescText">${escapeHTML(rawDesc || "لا يوجد وصف إضافي لهذا المنتج.")}</p>
+            ${toggleBtnHTML}
           </div>
 
           <button class="add" id="pageAddBtn" ${available ? "" : "disabled"}>
@@ -1622,6 +1688,18 @@ function renderSingleProductPage(p) {
   `;
 
   document.getElementById("backFromProdBtn").addEventListener("click", backFromProductPage);
+
+  const toggleDescBtn = document.getElementById("toggleDescBtn");
+  if (toggleDescBtn) {
+    toggleDescBtn.addEventListener("click", () => {
+      isDescriptionExpanded = !isDescriptionExpanded;
+      const descEl = document.getElementById("productDescText");
+      if (descEl) {
+        descEl.classList.toggle("collapsed", !isDescriptionExpanded);
+      }
+      toggleDescBtn.textContent = isDescriptionExpanded ? "عرض أقل ▲" : "عرض المزيد ▼";
+    });
+  }
 
   const tabImagesBtn = document.getElementById("tabImagesBtn");
   const tabVideoBtn = document.getElementById("tabVideoBtn");
@@ -1903,7 +1981,9 @@ async function submitOrder() {
   const phone = document.getElementById("custPhone").value.trim();
   const altPhone = document.getElementById("custAltPhone").value.trim();
   const gov = document.getElementById("custGov").value.trim();
-  const city = document.getElementById("custCity").value.trim();
+  const cityChoice = document.getElementById("custCity").value.trim();
+  const cityOther = document.getElementById("custCityOther").value.trim();
+  const city = cityChoice === "__OTHER__" ? cityOther : cityChoice;
   const streetAddress = document.getElementById("custAddress").value.trim();
   const notes = document.getElementById("custNotes").value.trim();
 
@@ -1954,78 +2034,4 @@ async function submitOrder() {
         customer_address: fullAddress,
         notes: notes || null,
         items: orderItems,
-        total_amount: total,
-        status: "جديد"
-      }
-    ]);
-
-  isSubmittingOrder = false;
-
-  if (dbError) {
-    console.error("Order insert error:", dbError);
-    showToast("تعذر حفظ الطلب في قاعدة البيانات. حاول مرة أخرى.");
-    return;
-  }
-
-  let message = "طلب جديد من MY MARKET 🛍️\n\n";
-  message += "الاسم: " + name + "\n";
-  message += "الهاتف: " + phone + "\n";
-  if (altPhone) {
-    message += "هاتف بديل: " + altPhone + "\n";
-  }
-  message += "المحافظة: " + gov + "\n";
-  message += "المركز/المدينة: " + city + "\n";
-  message += "العنوان التفصيلي: " + streetAddress + "\n\n";
-  message += "المنتجات:\n";
-
-  orderItems.forEach(item => {
-    message += "- " + item.name + " × " + item.quantity;
-    message += " | " + (item.price > 0 ? formatPrice(item.subtotal) : "السعر عند الطلب");
-    message += "\n";
-  });
-
-  message += "\n";
-  message += hasUnknownPrice
-    ? "الإجمالي: يتم التأكيد عبر المتجر\n"
-    : "الإجمالي: " + formatPrice(total) + "\n";
-
-  if (notes) {
-    message += "\nملاحظات: " + notes;
-  }
-
-  message += "\n\nيرجى تأكيد الطلب والتوافر قبل إتمامه.";
-
-  cart = {};
-  renderCart();
-  document.getElementById("custAltPhone").value = "";
-  document.getElementById("custAddress").value = "";
-  document.getElementById("custNotes").value = "";
-  closeCheckout();
-  showToast("تم تسجيل طلبك بنجاح ✅");
-
-  const url = "https://wa.me/" + STORE_WHATSAPP + "?text=" + encodeURIComponent(message);
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-/* روابط المتابعة وعنا */
-function toggleFollow() {
-  const box = document.getElementById("followLinks");
-  box.style.display = (box.style.display === "none" || box.style.display === "")
-    ? "block"
-    : "none";
-}
-
-function toggleAbout() {
-  const box = document.getElementById("aboutText");
-  box.style.display = (box.style.display === "none" || box.style.display === "")
-    ? "block"
-    : "none";
-}
-
-/* بدء تشغيل المتجر */
-initCheckoutLocationSelectors();
-initSearchAndSort();
-loadProducts();
-</script>
-</body>
-</html>
+        total_amount:
