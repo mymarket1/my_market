@@ -830,12 +830,14 @@ font-size:13px;
 font-weight:bold
 }
 
-.field input,.field textarea{
+.field input,.field select,.field textarea{
 padding:12px;
 border:1px solid #dce1e8;
 border-radius:10px;
 font:inherit;
-width:100%
+width:100%;
+background:white;
+color:var(--ink)
 }
 
 .field textarea{min-height:75px}
@@ -1066,8 +1068,21 @@ padding:10px 8px
     </div>
 
     <div class="field">
-      <label>المحافظة والمنطقة والعنوان</label>
-      <textarea id="custAddress" autocomplete="street-address" placeholder="اكتب عنوان التوصيل بالتفصيل"></textarea>
+      <label for="custGov">المحافظة</label>
+      <select id="custGov" aria-label="اختر المحافظة">
+        <option value="">اختر المحافظة</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="custCity">المركز أو المدينة</label>
+      <input id="custCity" list="egyptCitiesList" autocomplete="address-level2" placeholder="اختر أو اكتب المركز أو المدينة أو الحي">
+      <datalist id="egyptCitiesList"></datalist>
+    </div>
+
+    <div class="field">
+      <label for="custAddress">تحديد العنوان بالتفصيل</label>
+      <textarea id="custAddress" autocomplete="street-address" placeholder="اسم الشارع، رقم العمارة أو المنزل، الدور، الشقة، وأقرب علامة مميزة"></textarea>
     </div>
 
     <div class="field">
@@ -1116,6 +1131,36 @@ const SUBCATEGORIES_BY_CATEGORY = {
   "العناية الشخصية": ["عناية بالبشرة والشعر", "عطور ومعطرات", "مستلزمات شخصية"]
 };
 
+const EGYPT_CITIES_BY_GOV = {
+  "القاهرة": ["مدينة نصر", "مصر الجديدة", "المعادي", "حلوان", "شبرا", "التجمع الخامس / القاهرة الجديدة", "عين شمس", "المرج", "الزيتون", "حدائق القبة", "الوايلي", "باب الشعرية", "الموسكي والعتبة", "السيدة زينب", "مصر القديمة", "دار السلام", "البساتين", "15 مايو", "بدر", "الشروق"],
+  "الجيزة": ["مدينة الجيزة", "الدقي", "المهندسين", "العجوزة", "الهرم", "فيصل", "بولاق الدكرور", "إمبابة", "الوراق", "6 أكتوبر", "الشيخ زايد", "البدرشين", "العياط", "الصف", "أطفيح", "منشأة القناطر", "أوسيم", "الحوامدية", "كرداسة"],
+  "الإسكندرية": ["شرق الإسكندرية", "وسط الإسكندرية", "غرب الإسكندرية", "المنتزه", "الرمل", "سيدي جابر", "محرم بك", "العامرية", "برج العرب", "الدخيلة", "الجمرك"],
+  "الدقهلية": ["المنصورة", "ميت غمر", "طلخا", "دكرنس", "أجا", "السنبلاوين", "بلقاس", "المنزلة", "شربين", "المطرية", "بني عبيد", "تمي الأمديد", "نبروه", "جمصة"],
+  "الشرقية": ["الزقازيق", "العاشر من رمضان", "بلبيس", "منيا القمح", "أبو حماد", "فاقوس", "ديرب نجم", "ههيا", "الإبراهيمية", "كفر صقر", "أولاد صقر", "الحسينية", "مشتول السوق", "القنايات"],
+  "القليوبية": ["بنها", "شبرا الخيمة", "الخانكة", "قليوب", "القناطر الخيرية", "كفر شكر", "طوخ", "شبين القناطر", "العبور", "الخصوص"],
+  "الغربية": ["طنطا", "المحلة الكبرى", "كفر الزيات", "زفتى", "السنطة", "بسيون", "قطور", "سمنود"],
+  "المنوفية": ["شبين الكوم", "مدينة السادات", "أشمون", "الباجور", "منوف", "تلا", "قويسنا", "بركة السبع", "الشهداء"],
+  "البحيرة": ["دمنهور", "كفر الدوار", "إيتاي البارود", "رشيد", "أبو حمص", "الدلنجات", "المحمودية", "إدكو", "كوم حمادة", "حوش عيسى", "شبراخيت", "وادي النطرون", "النوبارية"],
+  "كفر الشيخ": ["كفر الشيخ", "دسوق", "فوه", "مطوبس", "الحامول", "بلطيم / البرلس", "بيلا", "الرياض", "سيدي سالم", "قلين"],
+  "دمياط": ["دمياط", "دمياط الجديدة", "فارسكور", "الزرقا", "كفر البطيخ", "رأس البر", "عزبة البرج"],
+  "بورسعيد": ["حي الشرق", "حي العرب", "حي المناخ", "حي الضواحي", "حي الزهور", "بورفؤاد", "حي الجنوب"],
+  "الإسماعيلية": ["الإسماعيلية", "القنطرة شرق", "القنطرة غرب", "فايد", "التل الكبير", "أبو صوير", "القصاصين"],
+  "السويس": ["حي السويس", "حي الأربعين", "حي الجناين", "حي عتاقة", "حي فيصل"],
+  "بني سويف": ["بني سويف", "بني سويف الجديدة", "الواسطى", "ناصر", "إهناسيا", "ببا", "سمسطا", "الفشن"],
+  "الفيوم": ["الفيوم", "الفيوم الجديدة", "إطسا", "سنورس", "طامية", "يوسف الصديق", "أبشواي"],
+  "المنيا": ["المنيا", "المنيا الجديدة", "ملوي", "سمالوط", "بني مزار", "مطاي", "مغاغة", "أبو قرقاص", "ديرمواس", "العدوة"],
+  "أسيوط": ["أسيوط", "أسيوط الجديدة", "ديروط", "القوصية", "أبنوب", "منفلوط", "أبو تيج", "الغنايم", "ساحل سليم", "البداري", "صدفا"],
+  "سوهاج": ["سوهاج", "سوهاج الجديدة", "جرجا", "أخميم", "البلينا", "المراغة", "المنشأة", "دار السلام", "طهطا", "ساقلتة", "جهينة"],
+  "قنا": ["قنا", "قنا الجديدة", "نجع حمادي", "قوص", "دشنا", "فرشوط", "أبو تشت", "نقادة", "الوقف"],
+  "الأقصر": ["الأقصر", "الطيبة / الأقصر الجديدة", "إسنا", "أرمنت", "القرنة", "الزينية", "الطود"],
+  "أسوان": ["أسوان", "أسوان الجديدة", "كوم أمبو", "إدفو", "دراو", "نصر النوبة", "أبو سمبل"],
+  "البحر الأحمر": ["الغردقة", "سفاجا", "القصير", "مرسى علم", "رأس غارب", "الشلاتين", "حلايب"],
+  "الوادي الجديد": ["الخارجة", "الداخلة", "الفرافرة", "باريس", "بلاط"],
+  "مطروح": ["مرسى مطروح", "الحمام", "العلمين", "الضبعة", "سيوة", "النجيلة", "براني", "السلوم"],
+  "شمال سيناء": ["العريش", "الشيخ زويد", "رفح", "بئر العبد", "الحسنة", "نخل"],
+  "جنوب سيناء": ["الطور", "شرم الشيخ", "دهب", "نويبع", "طابا", "سانت كاترين", "أبو رديس", "أبو زنيمة"]
+};
+
 let products = [];
 let cart = {};
 let selectedCategory = null;
@@ -1141,6 +1186,30 @@ const categoryEmoji = {
   "ألعاب": "🎮",
   "كتب": "📚"
 };
+
+function initCheckoutLocationSelectors() {
+  const govSelect = document.getElementById("custGov");
+  const cityInput = document.getElementById("custCity");
+  const citiesList = document.getElementById("egyptCitiesList");
+  if (!govSelect || !cityInput || !citiesList) return;
+
+  const govNames = Object.keys(EGYPT_CITIES_BY_GOV);
+  govSelect.innerHTML = '<option value="">اختر المحافظة</option>' +
+    govNames.map(gov => `<option value="${escapeHTML(gov)}">${escapeHTML(gov)}</option>`).join("");
+
+  function updateCitySuggestions() {
+    const chosenGov = govSelect.value;
+    const cities = chosenGov ? (EGYPT_CITIES_BY_GOV[chosenGov] || []) : [];
+    citiesList.innerHTML = cities.map(city => `<option value="${escapeHTML(city)}"></option>`).join("");
+  }
+
+  govSelect.addEventListener("change", () => {
+    cityInput.value = "";
+    updateCitySuggestions();
+  });
+
+  updateCitySuggestions();
+}
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -1833,13 +1902,17 @@ async function submitOrder() {
   const name = document.getElementById("custName").value.trim();
   const phone = document.getElementById("custPhone").value.trim();
   const altPhone = document.getElementById("custAltPhone").value.trim();
-  const address = document.getElementById("custAddress").value.trim();
+  const gov = document.getElementById("custGov").value.trim();
+  const city = document.getElementById("custCity").value.trim();
+  const streetAddress = document.getElementById("custAddress").value.trim();
   const notes = document.getElementById("custNotes").value.trim();
 
-  if (!name || !phone || !address) {
-    showToast("من فضلك اكتب الاسم ورقم الهاتف والعنوان.");
+  if (!name || !phone || !gov || !city || !streetAddress) {
+    showToast("من فضلك اكتب الاسم والموبايل والمحافظة والمركز/المدينة والعنوان التفصيلي.");
     return;
   }
+
+  const fullAddress = `المحافظة: ${gov} | المركز/المدينة: ${city} | العنوان التفصيلي: ${streetAddress}`;
 
   const cartEntries = Object.values(cart);
 
@@ -1878,7 +1951,7 @@ async function submitOrder() {
         customer_name: name,
         customer_phone: phone,
         alt_phone: altPhone || null,
-        customer_address: address,
+        customer_address: fullAddress,
         notes: notes || null,
         items: orderItems,
         total_amount: total,
@@ -1900,7 +1973,9 @@ async function submitOrder() {
   if (altPhone) {
     message += "هاتف بديل: " + altPhone + "\n";
   }
-  message += "العنوان: " + address + "\n\n";
+  message += "المحافظة: " + gov + "\n";
+  message += "المركز/المدينة: " + city + "\n";
+  message += "العنوان التفصيلي: " + streetAddress + "\n\n";
   message += "المنتجات:\n";
 
   orderItems.forEach(item => {
@@ -1923,6 +1998,7 @@ async function submitOrder() {
   cart = {};
   renderCart();
   document.getElementById("custAltPhone").value = "";
+  document.getElementById("custAddress").value = "";
   document.getElementById("custNotes").value = "";
   closeCheckout();
   showToast("تم تسجيل طلبك بنجاح ✅");
@@ -1947,6 +2023,7 @@ function toggleAbout() {
 }
 
 /* بدء تشغيل المتجر */
+initCheckoutLocationSelectors();
 initSearchAndSort();
 loadProducts();
 </script>
