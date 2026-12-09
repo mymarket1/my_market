@@ -554,31 +554,23 @@ color:#9e1c1c
 }
 
 .card h4{
-margin:0 0 6px;
+margin:0 0 8px;
 font-size:15px;
 line-height:1.4;
 color:var(--navy);
-cursor:pointer
+cursor:pointer;
+flex:1
 }
 
 .card h4:hover{
 text-decoration:underline
 }
 
-.desc{
-font-size:12px;
-color:var(--muted);
-line-height:1.6;
-margin-bottom:10px;
-flex:1;
-overflow-wrap:anywhere
-}
-
 .price{
 font-weight:bold;
 color:var(--navy);
 font-size:15px;
-margin:6px 0 12px
+margin:4px 0 12px
 }
 
 .add{
@@ -588,34 +580,21 @@ color:white;
 margin-top:auto
 }
 
-/* نافذة تفاصيل المنتج (معرض الصور والفيديو) */
+/* صفحة المنتج العادية داخل الموقع */
 
-.detail-panel{
-width:min(680px,100%);
-padding:18px
+.product-page{
+background:white;
+border:1px solid #e7eaf0;
+border-radius:20px;
+padding:20px;
+box-shadow:0 6px 22px #15243b0d
 }
 
-.detail-top{
-display:flex;
-justify-content:space-between;
-align-items:flex-start;
-gap:10px;
-margin-bottom:12px
-}
-
-.detail-top h2{
-margin:0;
-font-size:19px;
-line-height:1.4
-}
-
-.close-icon-btn{
-background:#edf1f6;
-color:var(--navy);
-padding:7px 12px;
-border-radius:10px;
-font-size:14px;
-flex-shrink:0
+.product-page-grid{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:24px;
+align-items:start
 }
 
 .media-tabs{
@@ -628,7 +607,7 @@ margin-bottom:12px
 flex:1;
 background:#edf1f6;
 color:var(--navy);
-padding:9px 12px;
+padding:10px 12px;
 border-radius:10px;
 font-size:13px
 }
@@ -641,10 +620,10 @@ color:white
 .gallery-stage{
 position:relative;
 width:100%;
-height:310px;
+height:330px;
 border-radius:14px;
 overflow:hidden;
-background:#101d35;
+background:#eef1f6;
 display:grid;
 place-items:center
 }
@@ -653,7 +632,6 @@ place-items:center
 width:100%;
 height:100%;
 object-fit:contain;
-background:#eef1f6;
 display:block
 }
 
@@ -684,8 +662,8 @@ padding:10px 0 4px
 }
 
 .thumb-item{
-width:64px;
-height:64px;
+width:66px;
+height:66px;
 border-radius:10px;
 overflow:hidden;
 border:2px solid transparent;
@@ -715,9 +693,16 @@ background:#0c1628
 
 .video-stage video{
 width:100%;
-max-height:360px;
+max-height:380px;
 display:block;
 background:#0c1628
+}
+
+.product-page-info h2{
+margin:0 0 10px;
+font-size:22px;
+line-height:1.4;
+color:var(--navy)
 }
 
 .detail-meta{
@@ -725,23 +710,37 @@ display:flex;
 align-items:center;
 gap:8px;
 flex-wrap:wrap;
-margin:12px 0 8px
+margin:10px 0
+}
+
+.detail-price{
+font-size:20px;
+font-weight:bold;
+color:var(--navy);
+margin:10px 0 14px
+}
+
+.detail-desc-box{
+background:#f8f9fb;
+border:1px solid #e7eaf0;
+border-radius:14px;
+padding:14px;
+margin-bottom:16px
+}
+
+.detail-desc-box h3{
+margin:0 0 8px;
+font-size:14px;
+color:var(--navy)
 }
 
 .detail-desc{
 font-size:13.5px;
 color:var(--ink);
-line-height:1.8;
-margin:8px 0 14px;
+line-height:1.9;
+margin:0;
 white-space:pre-line;
 overflow-wrap:anywhere
-}
-
-.detail-price{
-font-size:18px;
-font-weight:bold;
-color:var(--navy);
-margin-bottom:12px
 }
 
 /* رسالة صغيرة عند الإضافة للسلة */
@@ -910,7 +909,9 @@ font-size:44px
 
 .photo{height:150px;font-size:46px}
 
-.gallery-stage{height:240px}
+.product-page-grid{grid-template-columns:1fr;gap:16px}
+
+.gallery-stage{height:250px}
 }
 
 @media(max-width:430px){
@@ -920,14 +921,12 @@ font-size:44px
 
 .card h4{font-size:14px}
 
-.desc{font-size:11.5px}
-
 .add{
 font-size:13px;
 padding:10px 8px
 }
 
-.gallery-stage{height:210px}
+.gallery-stage{height:220px}
 }
 </style>
 </head>
@@ -1036,11 +1035,6 @@ padding:10px 8px
 
 <div class="toast" id="toastMsg" role="status" aria-live="polite"></div>
 
-<!-- نافذة تفاصيل المنتج -->
-<div class="overlay" id="productDetailOverlay" onclick="if(event.target===this)closeProductDetail()">
-  <div class="panel detail-panel" id="productDetailBody"></div>
-</div>
-
 <div class="overlay" id="cartOverlay" onclick="if(event.target===this)closeCart()">
   <div class="panel">
     <h2>سلة المشتريات</h2>
@@ -1126,12 +1120,12 @@ let products = [];
 let cart = {};
 let selectedCategory = null;
 let selectedSubcategory = null;
+let selectedProductId = null;
 let searchQuery = "";
 let sortOrder = "newest";
 let toastTimer = null;
 
-// حالة نافذة تفاصيل المنتج
-let activeDetailProduct = null;
+// حالة صفحة المنتج العادية
 let activeMediaTab = "images";
 let activeImageIndex = 0;
 
@@ -1261,7 +1255,6 @@ function closeMenu() {
 document.addEventListener("keydown", function(event) {
   if (event.key === "Escape") {
     closeMenu();
-    closeProductDetail();
     closeCart();
     closeCheckout();
   }
@@ -1271,12 +1264,15 @@ function goHome() {
   closeMenu();
   selectedCategory = null;
   selectedSubcategory = null;
+  selectedProductId = null;
   renderStoreView();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function goProducts() {
   closeMenu();
+  selectedProductId = null;
+  renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
 
@@ -1289,6 +1285,7 @@ function goCart() {
 function enterCategory(categoryName) {
   selectedCategory = categoryName;
   selectedSubcategory = null;
+  selectedProductId = null;
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
@@ -1296,6 +1293,28 @@ function enterCategory(categoryName) {
 function showAllCategories() {
   selectedCategory = null;
   selectedSubcategory = null;
+  selectedProductId = null;
+  renderStoreView();
+  document.getElementById("products").scrollIntoView({ behavior: "smooth" });
+}
+
+function openProductPage(productId) {
+  const product = products.find(p => String(p.id) === String(productId));
+  if (!product) return;
+
+  selectedProductId = product.id;
+  if (!selectedCategory) {
+    selectedCategory = product.category || null;
+  }
+  activeMediaTab = "images";
+  activeImageIndex = 0;
+
+  renderStoreView();
+  document.getElementById("products").scrollIntoView({ behavior: "smooth" });
+}
+
+function backFromProductPage() {
+  selectedProductId = null;
   renderStoreView();
   document.getElementById("products").scrollIntoView({ behavior: "smooth" });
 }
@@ -1309,6 +1328,7 @@ function initSearchAndSort() {
   searchInput.addEventListener("input", function() {
     searchQuery = this.value.trim().toLowerCase();
     clearBtn.classList.toggle("visible", searchQuery.length > 0);
+    selectedProductId = null;
     renderStoreView();
   });
 
@@ -1316,6 +1336,7 @@ function initSearchAndSort() {
     searchInput.value = "";
     searchQuery = "";
     clearBtn.classList.remove("visible");
+    selectedProductId = null;
     renderStoreView();
     searchInput.focus();
   });
@@ -1392,7 +1413,7 @@ function renderProductCardsHTML(list) {
 
     return `
       <article class="card">
-        <div class="photo" data-detail="${escapeHTML(p.id)}" title="عرض تفاصيل المنتج">
+        <div class="photo" data-detail="${escapeHTML(p.id)}" title="عرض المنتج">
           <span class="fallback-emoji" aria-hidden="true">${emoji}</span>
           ${safeImage
             ? `<img src="${safeImage}" alt="${escapeHTML(p.name)}" onerror="this.remove()">`
@@ -1404,7 +1425,6 @@ function renderProductCardsHTML(list) {
           <span class="stock-badge ${available ? "" : "out"}">${escapeHTML(stockLabel)}</span>
           ${subcatText ? `<span class="subcat-tag">${escapeHTML(subcatText)}</span>` : ""}
           <h4 data-detail="${escapeHTML(p.id)}">${escapeHTML(p.name)}</h4>
-          <div class="desc">${escapeHTML(p.description || "")}</div>
           <div class="price">${formatPrice(p.price)}</div>
 
           <button class="add" data-add="${escapeHTML(p.id)}" ${available ? "" : "disabled"}>
@@ -1426,37 +1446,13 @@ function bindCardEvents(container) {
 
   container.querySelectorAll("[data-detail]").forEach(el => {
     el.addEventListener("click", function() {
-      openProductDetail(this.dataset.detail);
+      openProductPage(this.dataset.detail);
     });
   });
 }
 
-/* نافذة تفاصيل المنتج (معرض الصور والفيديو) */
-function openProductDetail(productId) {
-  const product = products.find(p => String(p.id) === String(productId));
-  if (!product) return;
-
-  activeDetailProduct = product;
-  activeMediaTab = "images";
-  activeImageIndex = 0;
-
-  renderProductDetailModal();
-  document.getElementById("productDetailOverlay").style.display = "flex";
-}
-
-function closeProductDetail() {
-  const overlay = document.getElementById("productDetailOverlay");
-  const vid = overlay ? overlay.querySelector("video") : null;
-  if (vid) vid.pause();
-  if (overlay) overlay.style.display = "none";
-  activeDetailProduct = null;
-}
-
-function renderProductDetailModal() {
-  const p = activeDetailProduct;
-  const body = document.getElementById("productDetailBody");
-  if (!p || !body) return;
-
+function renderSingleProductPage(p) {
+  const view = document.getElementById("storeView");
   const imgs = getProductImages(p);
   const videoUrl = getProductVideo(p);
   const emoji = categoryEmoji[p.category] || "🛍️";
@@ -1515,48 +1511,61 @@ function renderProductDetailModal() {
     `;
   } else {
     mediaStageHTML = `
-      <div class="gallery-stage" style="background:#eef1f6;font-size:72px">
+      <div class="gallery-stage" style="background:#eef1f6;font-size:76px">
         <span aria-hidden="true">${emoji}</span>
       </div>
     `;
   }
 
-  body.innerHTML = `
-    <div class="detail-top">
-      <h2>${escapeHTML(p.name)}</h2>
-      <button type="button" class="close-icon-btn" id="closeDetailBtn" aria-label="إغلاق">✕</button>
+  view.innerHTML = `
+    <div class="top-bar">
+      <button type="button" class="back-btn" id="backFromProdBtn">← رجوع للقسم</button>
     </div>
 
-    ${tabsHTML}
-    ${mediaStageHTML}
+    <section class="product-page">
+      <div class="product-page-grid">
+        <div>
+          ${tabsHTML}
+          ${mediaStageHTML}
+        </div>
 
-    <div class="detail-meta">
-      <span class="stock-badge ${available ? "" : "out"}">${escapeHTML(stockLabel)}</span>
-      <span class="subcat-tag">${escapeHTML(p.category)}${subcatText ? ` — ${escapeHTML(subcatText)}` : ""}</span>
-    </div>
+        <div class="product-page-info">
+          <h2>${escapeHTML(p.name)}</h2>
 
-    <div class="detail-price">${formatPrice(p.price)}</div>
-    <div class="detail-desc">${escapeHTML(p.description || "لا يوجد وصف إضافي لهذا المنتج.")}</div>
+          <div class="detail-meta">
+            <span class="stock-badge ${available ? "" : "out"}">${escapeHTML(stockLabel)}</span>
+            <span class="subcat-tag">${escapeHTML(p.category)}${subcatText ? ` — ${escapeHTML(subcatText)}` : ""}</span>
+          </div>
 
-    <button class="add" id="detailAddBtn" ${available ? "" : "disabled"}>
-      ${available ? "أضف إلى السلة" : "غير متاح حاليًا"}
-    </button>
+          <div class="detail-price">${formatPrice(p.price)}</div>
+
+          <div class="detail-desc-box">
+            <h3>وصف المنتج</h3>
+            <p class="detail-desc">${escapeHTML(p.description || "لا يوجد وصف إضافي لهذا المنتج.")}</p>
+          </div>
+
+          <button class="add" id="pageAddBtn" ${available ? "" : "disabled"}>
+            ${available ? "أضف إلى السلة" : "غير متاح حاليًا"}
+          </button>
+        </div>
+      </div>
+    </section>
   `;
 
-  document.getElementById("closeDetailBtn").addEventListener("click", closeProductDetail);
+  document.getElementById("backFromProdBtn").addEventListener("click", backFromProductPage);
 
   const tabImagesBtn = document.getElementById("tabImagesBtn");
   const tabVideoBtn = document.getElementById("tabVideoBtn");
   if (tabImagesBtn) {
     tabImagesBtn.addEventListener("click", () => {
       activeMediaTab = "images";
-      renderProductDetailModal();
+      renderStoreView();
     });
   }
   if (tabVideoBtn) {
     tabVideoBtn.addEventListener("click", () => {
       activeMediaTab = "video";
-      renderProductDetailModal();
+      renderStoreView();
     });
   }
 
@@ -1565,30 +1574,39 @@ function renderProductDetailModal() {
   if (prevBtn) {
     prevBtn.addEventListener("click", () => {
       activeImageIndex = (activeImageIndex - 1 + imgs.length) % imgs.length;
-      renderProductDetailModal();
+      renderStoreView();
     });
   }
   if (nextBtn) {
     nextBtn.addEventListener("click", () => {
       activeImageIndex = (activeImageIndex + 1) % imgs.length;
-      renderProductDetailModal();
+      renderStoreView();
     });
   }
 
-  body.querySelectorAll("[data-thumb]").forEach(btn => {
+  view.querySelectorAll("[data-thumb]").forEach(btn => {
     btn.addEventListener("click", () => {
       activeImageIndex = Number(btn.dataset.thumb) || 0;
-      renderProductDetailModal();
+      renderStoreView();
     });
   });
 
-  document.getElementById("detailAddBtn").addEventListener("click", () => {
+  document.getElementById("pageAddBtn").addEventListener("click", () => {
     addToCart(p.id);
   });
 }
 
 function renderStoreView() {
   const view = document.getElementById("storeView");
+
+  if (selectedProductId) {
+    const chosenProduct = products.find(p => String(p.id) === String(selectedProductId));
+    if (chosenProduct) {
+      renderSingleProductPage(chosenProduct);
+      return;
+    }
+    selectedProductId = null;
+  }
 
   if (selectedCategory) {
     const subcats = SUBCATEGORIES_BY_CATEGORY[selectedCategory] || [];
