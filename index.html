@@ -2038,4 +2038,85 @@ async function submitOrder() {
         notes: notes || null,
         items: orderItems,
         total_amount: total,
-        status: "ج
+        status: "جديد"
+      }
+    ]);
+
+  isSubmittingOrder = false;
+
+  if (dbError) {
+    console.error("Order insert error:", dbError);
+    showToast("تعذر حفظ الطلب في قاعدة البيانات. حاول مرة أخرى.");
+    return;
+  }
+
+  let message = "طلب جديد من MY MARKET 🛍️\n\n";
+  message += "الاسم: " + name + "\n";
+  message += "الهاتف: " + phone + "\n";
+  if (altPhone) {
+    message += "هاتف بديل: " + altPhone + "\n";
+  }
+  message += "المحافظة: " + gov + "\n";
+  message += "المركز/المدينة: " + city + "\n";
+  message += "العنوان التفصيلي: " + streetAddress + "\n\n";
+  message += "المنتجات:\n";
+
+  orderItems.forEach(item => {
+    message += "- " + item.name + " × " + item.quantity;
+    message += " | " + (item.price > 0 ? formatPrice(item.subtotal) : "السعر عند الطلب");
+    message += "\n";
+  });
+
+  message += "\n";
+  message += hasUnknownPrice
+    ? "الإجمالي: يتم التأكيد عبر المتجر\n"
+    : "الإجمالي: " + formatPrice(total) + "\n";
+
+  if (notes) {
+    message += "\nملاحظات: " + notes;
+  }
+
+  message += "\n\nيرجى تأكيد الطلب والتوافر قبل إتمامه.";
+
+  cart = {};
+  renderCart();
+  document.getElementById("custAltPhone").value = "";
+  document.getElementById("custCity").value = "";
+  document.getElementById("custCityOther").value = "";
+  document.getElementById("custCityOther").style.display = "none";
+  document.getElementById("custAddress").value = "";
+  document.getElementById("custNotes").value = "";
+  closeCheckout();
+  showToast("تم تسجيل طلبك بنجاح ✅");
+
+  const url = "https://wa.me/" + STORE_WHATSAPP + "?text=" + encodeURIComponent(message);
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+/* روابط المتابعة وعنا */
+function toggleFollow() {
+  const box = document.getElementById("followLinks");
+  box.style.display = (box.style.display === "none" || box.style.display === "")
+    ? "block"
+    : "none";
+}
+
+function toggleAbout() {
+  const box = document.getElementById("aboutText");
+  box.style.display = (box.style.display === "none" || box.style.display === "")
+    ? "block"
+    : "none";
+}
+
+/* بدء تشغيل المتجر */
+initCheckoutLocationSelectors();
+initSearchAndSort();
+renderStoreView();
+
+if (window.supabase && typeof window.supabase.createClient === "function") {
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  loadProducts();
+}
+</script>
+</body>
+</html>
