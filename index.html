@@ -802,12 +802,27 @@ margin-bottom:8px
 }
 
 .order-status{
-background:#eef6f5;
-color:#0f6e6a;
+background:#eef3fb;
+color:#1d4ed8;
 padding:4px 10px;
 border-radius:999px;
 font-size:11.5px;
 font-weight:bold
+}
+
+.order-status.status-shipping{
+background:#fef3c7;
+color:#b45309
+}
+
+.order-status.status-delivered{
+background:#dcfce7;
+color:#15803d
+}
+
+.order-status.status-cancelled{
+background:#fee2e2;
+color:#b91c1c
 }
 
 .order-items-list{
@@ -1591,6 +1606,14 @@ function goOrders() {
   openOrders();
 }
 
+function getOrderStatusClass(statusText) {
+  const s = String(statusText || "").trim();
+  if (/ملغ|الغاء|إلغاء|مرفوض|رفض|مرتجع/.test(s)) return "status-cancelled";
+  if (/توصيل|وصل|استلام|مستلم|مكتمل|تم التأكيد|مؤكد/.test(s)) return "status-delivered";
+  if (/شحن|تجهيز|تحضير|طريق/.test(s)) return "status-shipping";
+  return "";
+}
+
 /* نافذة متابعة الطلبات السابقة برقم الموبايل */
 function openOrders() {
   const lookupInput = document.getElementById("lookupPhone");
@@ -1663,12 +1686,14 @@ async function fetchCustomerOrders() {
     const dateText = formatDateAr(ord.created_at);
     const totalVal = Number(ord.total_amount) || 0;
     const totalText = totalVal > 0 ? formatPrice(totalVal) : "يتم التأكيد عبر المتجر";
+    const statusLabel = ord.status || "جديد";
+    const statusClass = getOrderStatusClass(statusLabel);
 
     return `
       <article class="order-card">
         <div class="order-head">
           <strong>طلب #${escapeHTML(String(ord.id).slice(0, 8))}</strong>
-          <span class="order-status">${escapeHTML(ord.status || "جديد")}</span>
+          <span class="order-status ${statusClass}">${escapeHTML(statusLabel)}</span>
         </div>
         ${dateText ? `<div class="muted">التاريخ: ${escapeHTML(dateText)}</div>` : ""}
         ${itemsHTML}
