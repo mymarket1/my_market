@@ -580,7 +580,7 @@ color:white;
 margin-top:auto
 }
 
-/* صفحة المنتج: عمود واحد منظم (صورة ← بيانات ← وصف مع عرض المزيد ← زر السلة) */
+/* صفحة المنتج */
 
 .product-page{
 background:white;
@@ -765,6 +765,64 @@ gap:4px
 
 .toggle-desc-btn:hover{
 text-decoration:underline
+}
+
+/* نافذة الطلبات السابقة */
+
+.lookup-row{
+display:flex;
+gap:8px;
+margin:12px 0 16px
+}
+
+.lookup-row input{
+flex:1;
+padding:12px;
+border:1px solid #dce1e8;
+border-radius:10px;
+font:inherit;
+color:var(--ink)
+}
+
+.order-card{
+background:#f8f9fb;
+border:1px solid #e7eaf0;
+border-radius:14px;
+padding:14px;
+margin-bottom:12px
+}
+
+.order-head{
+display:flex;
+justify-content:space-between;
+align-items:center;
+gap:8px;
+flex-wrap:wrap;
+margin-bottom:8px
+}
+
+.order-status{
+background:#eef6f5;
+color:#0f6e6a;
+padding:4px 10px;
+border-radius:999px;
+font-size:11.5px;
+font-weight:bold
+}
+
+.order-items-list{
+margin:8px 0;
+padding-right:18px;
+font-size:13px;
+line-height:1.8;
+color:var(--ink)
+}
+
+.order-total{
+font-weight:bold;
+color:var(--navy);
+font-size:14px;
+margin-top:6px
 }
 
 /* رسالة صغيرة عند الإضافة للسلة */
@@ -984,6 +1042,7 @@ padding:10px 8px
   <button type="button" class="navbtn" onclick="goHome()">⌂ &nbsp; الرئيسية</button>
   <button type="button" class="navbtn" onclick="goProducts()">▦ &nbsp; الأقسام</button>
   <button type="button" class="navbtn" onclick="goCart()">🛒 &nbsp; السلة <span id="cartCount">0</span></button>
+  <button type="button" class="navbtn" onclick="goOrders()">📦 &nbsp; طلباتي</button>
   <button type="button" class="navbtn" onclick="toggleFollow()">📱 &nbsp; تابعنا</button>
 
   <div id="followLinks" style="display:none; padding:10px 15px; background:#172944; border-radius:12px; margin:4px 0;">
@@ -1061,6 +1120,25 @@ padding:10px 8px
 
 <div class="toast" id="toastMsg" role="status" aria-live="polite"></div>
 
+<!-- نافذة طلباتي السابقة -->
+<div class="overlay" id="ordersOverlay" onclick="if(event.target===this)closeOrders()">
+  <div class="panel">
+    <h2>طلباتي السابقة</h2>
+    <p class="muted">اكتب رقم الموبايل اللي طلبت بيه عشان تشوف طلباتك وحالتها.</p>
+
+    <div class="lookup-row">
+      <input id="lookupPhone" type="tel" inputmode="tel" placeholder="مثال: 01012345678" aria-label="رقم الموبايل للبحث عن الطلبات">
+      <button type="button" class="gold" id="lookupOrdersBtn" onclick="fetchCustomerOrders()">بحث</button>
+    </div>
+
+    <div id="ordersResults">
+      <p class="muted">أدخل رقم الموبايل واضغط بحث لعرض طلباتك.</p>
+    </div>
+
+    <button type="button" class="outline" style="width:100%;margin-top:12px;color:var(--navy);border-color:#ccd3df" onclick="closeOrders()">إغلاق</button>
+  </div>
+</div>
+
 <div class="overlay" id="cartOverlay" onclick="if(event.target===this)closeCart()">
   <div class="panel">
     <h2>سلة المشتريات</h2>
@@ -1132,6 +1210,9 @@ const STORE_WHATSAPP = "201152534173";
 
 const SUPABASE_URL = "https://hznrizmmnjehampwwtes.supabase.co";
 const SUPABASE_KEY = "sb_publishable_5toqasshqqJsLXqNaFEV4Q_N4pPWzu-";
+
+const CART_STORAGE_KEY = "mymarket_saved_cart_v1";
+const CUSTOMER_STORAGE_KEY = "mymarket_saved_customer_v1";
 
 const ORDERED_CATEGORIES = [
   "ملابس وإكسسوارات",
@@ -1210,6 +1291,100 @@ const categoryEmoji = {
   "ألعاب": "🎮",
   "كتب": "📚"
 };
+
+/* حفظ واسترجاع السلة تلقائياً في المتصفح */
+function saveCartToStorage() {
+  try {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+  } catch (e) {
+    console.warn("Could not save cart:", e);
+  }
+}
+
+function loadCartFromStorage() {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      Object.entries(parsed).forEach(([id, entry]) => {
+        if (entry && entry.product && Number(entry.quantity) > 0) {
+          cart[id] = {
+            product: entry.product,
+            quantity: Number(entry.quantity)
+          };
+        }
+      });
+    }
+  } catch (e) {
+    console.warn("Could not load saved cart:", e);
+  }
+}
+
+/* حفظ واسترجاع بيانات العميل تلقائياً */
+function saveCustomerToStorage(info) {
+  try {
+    localStorage.setItem(CUSTOMER_STORAGE_KEY, JSON.stringify(info));
+  } catch (e) {}
+}
+
+function loadCustomerFromStorage() {
+  try {
+    const raw = localStorage.getItem(CUSTOMER_STORAGE_KEY);
+    if (!raw) return;
+    const info = JSON.parse(raw);
+    if (!info || typeof info !== "object") return;
+
+    if (info.name) document.getElementById("custName").value = info.name;
+    if (info.phone) {
+      document.getElementById("custPhone").value = info.phone;
+      document.getElementById("lookupPhone").value = info.phone;
+    }
+    if (info.altPhone) document.getElementById("custAltPhone").value = info.altPhone;
+
+    const govSelect = document.getElementById("custGov");
+    const citySelect = document.getElementById("custCity");
+    const cityOtherInput = document.getElementById("custCityOther");
+
+    if (info.gov && EGYPT_CITIES_BY_GOV[info.gov]) {
+      govSelect.value = info.gov;
+      govSelect.dispatchEvent(new Event("change"));
+
+      if (info.cityChoice === "__OTHER__") {
+        citySelect.value = "__OTHER__";
+        citySelect.dispatchEvent(new Event("change"));
+        if (info.cityOther) cityOtherInput.value = info.cityOther;
+      } else if (info.cityChoice) {
+        citySelect.value = info.cityChoice;
+      }
+    }
+
+    if (info.streetAddress) document.getElementById("custAddress").value = info.streetAddress;
+  } catch (e) {}
+}
+
+function normalizePhone(raw) {
+  const digits = String(raw ?? "").replace(/\D+/g, "");
+  if (digits.startsWith("20") && digits.length >= 12) {
+    return "0" + digits.slice(2);
+  }
+  return digits;
+}
+
+function buildPhoneCandidates(raw) {
+  const cleanTrim = String(raw ?? "").trim();
+  const norm = normalizePhone(cleanTrim);
+  const candidates = new Set();
+  if (cleanTrim) candidates.add(cleanTrim);
+  if (norm) {
+    candidates.add(norm);
+    if (norm.startsWith("0") && norm.length >= 10) {
+      candidates.add("20" + norm.slice(1));
+      candidates.add("+20" + norm.slice(1));
+    }
+  }
+  return Array.from(candidates);
+}
 
 function initCheckoutLocationSelectors() {
   const govSelect = document.getElementById("custGov");
@@ -1295,6 +1470,17 @@ function formatPrice(price) {
   return value.toLocaleString("ar-EG") + " ج.م";
 }
 
+function formatDateAr(isoString) {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("ar-EG", {
+    year: "numeric",
+    month: "short",
+    day: "numeric"
+  });
+}
+
 function showToast(text) {
   const toast = document.getElementById("toastMsg");
   toast.textContent = text;
@@ -1305,9 +1491,8 @@ function showToast(text) {
   }, 2000);
 }
 
-/* تحميل المنتجات من Supabase */
+/* تحميل المنتجات من Supabase ومزامنتها مع السلة المحفوظة */
 async function loadProducts() {
-  const view = document.getElementById("storeView");
   if (!db) {
     renderStoreView();
     return;
@@ -1340,6 +1525,7 @@ async function loadProducts() {
     }
   });
 
+  saveCartToStorage();
   renderStoreView();
   renderCart();
 }
@@ -1373,6 +1559,7 @@ document.addEventListener("keydown", function(event) {
     closeMenu();
     closeCart();
     closeCheckout();
+    closeOrders();
   }
 });
 
@@ -1397,6 +1584,98 @@ function goProducts() {
 function goCart() {
   closeMenu();
   openCart();
+}
+
+function goOrders() {
+  closeMenu();
+  openOrders();
+}
+
+/* نافذة متابعة الطلبات السابقة برقم الموبايل */
+function openOrders() {
+  const lookupInput = document.getElementById("lookupPhone");
+  const savedPhone = document.getElementById("custPhone").value.trim();
+  if (!lookupInput.value.trim() && savedPhone) {
+    lookupInput.value = savedPhone;
+  }
+  document.getElementById("ordersOverlay").style.display = "flex";
+  if (lookupInput.value.trim().length >= 8) {
+    fetchCustomerOrders();
+  }
+}
+
+function closeOrders() {
+  document.getElementById("ordersOverlay").style.display = "none";
+}
+
+async function fetchCustomerOrders() {
+  const phoneInput = document.getElementById("lookupPhone");
+  const resultsBox = document.getElementById("ordersResults");
+  const btn = document.getElementById("lookupOrdersBtn");
+
+  const rawPhone = phoneInput.value.trim();
+  const normPhone = normalizePhone(rawPhone);
+
+  if (!normPhone || normPhone.length < 8) {
+    resultsBox.innerHTML = '<p class="muted">من فضلك اكتب رقم موبايل صحيح.</p>';
+    return;
+  }
+
+  if (!db) {
+    resultsBox.innerHTML = '<p class="muted">تعذر الاتصال بقاعدة البيانات حاليًا.</p>';
+    return;
+  }
+
+  btn.disabled = true;
+  resultsBox.innerHTML = '<p class="muted">جاري البحث عن طلباتك...</p>';
+
+  const candidates = buildPhoneCandidates(rawPhone);
+  const { data, error } = await db
+    .from("orders")
+    .select("id,customer_name,customer_phone,customer_address,items,total_amount,status,created_at")
+    .in("customer_phone", candidates)
+    .order("created_at", { ascending: false });
+
+  btn.disabled = false;
+
+  if (error) {
+    console.error("Orders lookup error:", error);
+    resultsBox.innerHTML = '<p class="muted">تعذر جلب الطلبات الآن. حاول مرة أخرى لاحقًا.</p>';
+    return;
+  }
+
+  const list = data || [];
+  if (list.length === 0) {
+    resultsBox.innerHTML = '<p class="muted">لا توجد طلبات مسجلة بهذا الرقم حتى الآن.</p>';
+    return;
+  }
+
+  resultsBox.innerHTML = list.map(ord => {
+    const itemsArr = Array.isArray(ord.items) ? ord.items : [];
+    const itemsHTML = itemsArr.length > 0
+      ? `<ul class="order-items-list">${itemsArr.map(it => {
+          const qty = Number(it.quantity) || 1;
+          const sub = Number(it.subtotal) || ((Number(it.price) || 0) * qty);
+          return `<li>${escapeHTML(it.name || "منتج")} × ${qty}${sub > 0 ? ` — ${formatPrice(sub)}` : ""}</li>`;
+        }).join("")}</ul>`
+      : "";
+
+    const dateText = formatDateAr(ord.created_at);
+    const totalVal = Number(ord.total_amount) || 0;
+    const totalText = totalVal > 0 ? formatPrice(totalVal) : "يتم التأكيد عبر المتجر";
+
+    return `
+      <article class="order-card">
+        <div class="order-head">
+          <strong>طلب #${escapeHTML(String(ord.id).slice(0, 8))}</strong>
+          <span class="order-status">${escapeHTML(ord.status || "جديد")}</span>
+        </div>
+        ${dateText ? `<div class="muted">التاريخ: ${escapeHTML(dateText)}</div>` : ""}
+        ${itemsHTML}
+        <div class="order-total">الإجمالي: ${escapeHTML(totalText)}</div>
+      </article>
+    `;
+  }).join("");
 }
 
 /* الدخول على قسم أو الرجوع للصفحة الرئيسية للأقسام */
@@ -1858,6 +2137,7 @@ function addToCart(id) {
   }
 
   cart[id].quantity++;
+  saveCartToStorage();
   renderCart();
   showToast("تم إضافة المنتج إلى السلة");
 }
@@ -1879,11 +2159,13 @@ function changeQuantity(id, amount) {
     cart[id].quantity = newQuantity;
   }
 
+  saveCartToStorage();
   renderCart();
 }
 
 function removeFromCart(id) {
   delete cart[id];
+  saveCartToStorage();
   renderCart();
 }
 
@@ -1995,6 +2277,19 @@ async function submitOrder() {
     return;
   }
 
+  const normalizedPhone = normalizePhone(phone) || phone;
+  document.getElementById("lookupPhone").value = normalizedPhone;
+
+  saveCustomerToStorage({
+    name,
+    phone: normalizedPhone,
+    altPhone,
+    gov,
+    cityChoice,
+    cityOther,
+    streetAddress
+  });
+
   const fullAddress = `المحافظة: ${gov} | المركز/المدينة: ${city} | العنوان التفصيلي: ${streetAddress}`;
 
   const cartEntries = Object.values(cart);
@@ -2032,7 +2327,7 @@ async function submitOrder() {
     .insert([
       {
         customer_name: name,
-        customer_phone: phone,
+        customer_phone: normalizedPhone,
         alt_phone: altPhone || null,
         customer_address: fullAddress,
         notes: notes || null,
@@ -2052,7 +2347,7 @@ async function submitOrder() {
 
   let message = "طلب جديد من MY MARKET 🛍️\n\n";
   message += "الاسم: " + name + "\n";
-  message += "الهاتف: " + phone + "\n";
+  message += "الهاتف: " + normalizedPhone + "\n";
   if (altPhone) {
     message += "هاتف بديل: " + altPhone + "\n";
   }
@@ -2079,12 +2374,8 @@ async function submitOrder() {
   message += "\n\nيرجى تأكيد الطلب والتوافر قبل إتمامه.";
 
   cart = {};
+  saveCartToStorage();
   renderCart();
-  document.getElementById("custAltPhone").value = "";
-  document.getElementById("custCity").value = "";
-  document.getElementById("custCityOther").value = "";
-  document.getElementById("custCityOther").style.display = "none";
-  document.getElementById("custAddress").value = "";
   document.getElementById("custNotes").value = "";
   closeCheckout();
   showToast("تم تسجيل طلبك بنجاح ✅");
@@ -2110,6 +2401,9 @@ function toggleAbout() {
 
 /* بدء تشغيل المتجر */
 initCheckoutLocationSelectors();
+loadCustomerFromStorage();
+loadCartFromStorage();
+renderCart();
 initSearchAndSort();
 renderStoreView();
 
